@@ -1,0 +1,615 @@
+import type { ChatMessage } from "./chatSessions.js";
+import type { AssistantQuickReply } from "./assistantCards.js";
+import { serializeQuickReplies } from "./assistantCards.js";
+import type { AssistantIntent } from "./assistantRegistry.js";
+import {
+  buildConfirmProfileCard,
+  buildPriceWatchConfirmCard,
+  cardMessage,
+  getUserProfileSnapshot,
+  toolComplaintMatch,
+  toolFamilyProfileGet,
+  toolMealSuggest,
+  toolPlazaPublishDraft,
+  toolPriceCancelWatch,
+  toolPriceListWatches,
+  toolPriceSearch,
+  toolSnackAdvice,
+} from "./assistantTools.js";
+import { buildComplaintConfirmCard } from "./assistantActions.js";
+import { getProductById } from "./products.js";
+import type { WatchType } from "./priceWatches.js";
+
+type Reply = Omit<ChatMessage, "message_id" | "session_id" | "user_id" | "created_at">;
+
+function familyProfileQuickReplies(profileComplete: boolean): AssistantQuickReply[] {
+  const replies: AssistantQuickReply[] = [
+    {
+      id: "fp-edit",
+      label: profileComplete ? "查看/修改档案" : "完善家庭档案",
+      action: "open_url",
+      value: "/settings/family-members",
+    },
+  ];
+  if (!profileComplete) {
+    replies.push({
+      id: "fp-meal",
+      label: "今晚吃什么",
+      action: "send_text",
+      value: "今晚吃什么",
+    });
+  }
+  return replies;
+}
+
+function mealSuggestReplies(
+  recipes: { recipe_id: string; recipe_name: string }[]
+): Reply[] {
+  if (recipes.length === 0) {
+    return [];
+  }
+  return [
+    {
+      role: "assistant",
+      content_type: "quick_replies",
+      content: serializeQuickReplies([
+        ...recipes.slice(0, 3).map((recipe) => ({
+          id: `meal-${recipe.recipe_id}`,
+          label: recipe.recipe_name.slice(0, 8),
+          action: "open_url" as const,
+          value: `/recipes/${recipe.recipe_id}`,
+        })),
+        {
+          id: "meal-more",
+          label: "更多推荐",
+          action: "open_url" as const,
+          value: "/recommendations",
+        },
+      ]),
+      metadata: {},
+      client_message_id: null,
+    },
+  ];
+}
+
+function parsePriceWatchIntent(text: string): {
+  productKeyword: string;
+  targetPrice: number | null;
+  watchType: WatchType;
+} | null {
+  const onSale = /特价|打折|促销/.test(text);
+  const priceMatch =
+    text.match(/(.+?)(?:降到|降至|低于|小于|≤|<=?\s*¥?\s*)([\d.]+)/) ??
+    text.match(/([\d.]+)(?:元|块)?以下.*?(?:通知|提醒|监控)/);
+
+  if (onSale && !priceMatch) {
+    const productKeyword = text.replace(/进入特价|特价|通知|提醒|监控|我|请/g, "").trim();
+    return {
+      productKeyword: productKeyword || text,
+      targetPrice: null,
+      watchType: "on_sale_enter",
+    };
+  }
+
+  if (!priceMatch) {
+    return null;
+  }
+
+  let productKeyword = "";
+  let targetPrice: number;
+
+  if (priceMatch[2] !== undefined) {
+    productKeyword = priceMatch[1].replace(/通知|提醒|监控|我|请/g, "").trim();
+    targetPrice = Number(priceMatch[2]);
+  } else {
+    targetPrice = Number(priceMatch[1]);
+    productKeyword = text
+      .replace(String(priceMatch[0]), "")
+      .replace(/通知|提醒|监控|我|请/g, "")
+      .trim();
+  }
+
+  if (!Number.isFinite(targetPrice) || targetPrice <= 0) {
+    return null;
+  }
+
+  return {
+    productKeyword,
+    targetPrice,
+    watchType: "price_lte",
+  };
+}
+
+function detectComplaintType(text: string): "spoiled" | "damaged" | "expired" | "other" {
+  if (/变质|坏了|臭|胀袋|发霉/.test(text)) {
+    return "spoiled";
+  }
+  if (/破损|压坏|漏/.test(text)) {
+    return "damaged";
+  }
+  if (/过期/.test(text)) {
+    return "expired";
+  }
+  return "other";
+}
+
+function extractProductKeyword(text: string): string {
+  const cleaned = text
+    .replace(/变质|破损|坏了|胀袋|投诉|换货|怎么办|帮我|处理/g, "")
+    .trim();
+  return cleaned.slice(0, 20) || "商品";
+}
+
+export function generateMockAssistantReply(input: {
+  userText: string;
+  userId: string;
+  sessionId: string;
+  entry_page?: string;
+  entry_context?: Record<string, unknown>;
+  intent?: AssistantIntent;
+  inputMode?: "text" | "image" | "voice";
+  hasImage?: boolean;
+}): Reply[] {
+  const text = input.userText.trim();
+  const lower = text.toLowerCase();
+  const genericImagePrompt = text === "用户发送了一张图片";
+
+  if (input.inputMode === "image" && input.hasImage && genericImagePrompt) {
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content:
+          "已收到您的照片，提交客诉时会一并保存为凭证。请说明是什么问题，例如「这盒牛奶变质了」。",
+        metadata: { intent: "service.complaint" },
+        client_message_id: null,
+      },
+      {
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies([
+          { id: "img-qr1", label: "牛奶变质", action: "send_text", value: "牛奶变质了" },
+          { id: "img-qr2", label: "包装破损", action: "send_text", value: "商品包装破损" },
+          { id: "img-qr3", label: "商品过期", action: "send_text", value: "买到过期商品" },
+        ]),
+        metadata: {},
+        client_message_id: null,
+      },
+    ];
+  }
+
+  if (input.inputMode === "voice" && text) {
+    // fall through with transcript as text
+  }
+
+  if (/你好|您好|hi|hello/.test(lower)) {
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content:
+          "您好，我是小宁，您的厚宁超市助手。可以帮您按家庭档案推荐菜谱、设置价格提醒、饮食建议或处理商品售后。",
+        metadata: { intent: "general.greeting" },
+        client_message_id: null,
+      },
+      {
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies([
+          { id: "qr-meal", label: "今晚吃什么", action: "send_text", value: "今晚吃什么" },
+          { id: "qr1", label: "价格提醒", action: "send_text", value: "鸡蛋降到5块以下通知我" },
+          { id: "qr2", label: "商品售后", action: "send_text", value: "牛奶变质了怎么办" },
+          { id: "qr-fp", label: "家庭档案", action: "send_text", value: "我的家庭档案" },
+        ]),
+        metadata: {},
+        client_message_id: null,
+      },
+    ];
+  }
+
+  if (/我的监控|价格监控|监控列表/.test(text)) {
+    const { watches } = toolPriceListWatches(input.userId);
+    const active = watches.filter((w) => w.status === "active");
+    if (active.length === 0) {
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content: "您还没有进行中的价格监控。可以说「鸡蛋降到5块以下通知我」。",
+          metadata: { intent: "alert.price_watch_list" },
+          client_message_id: null,
+        },
+      ];
+    }
+
+    const lines = active
+      .slice(0, 8)
+      .map((w) => {
+        const cond =
+          w.watch_type === "on_sale_enter"
+            ? "特价"
+            : w.target_price != null
+              ? `≤¥${w.target_price.toFixed(2)}`
+              : "";
+        return `· ${w.product_name} ${cond}（现价 ¥${(w.current_price ?? w.baseline_price).toFixed(2)}）`;
+      })
+      .join("\n");
+
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: `您有 ${active.length} 个进行中的监控：\n${lines}`,
+        metadata: { intent: "alert.price_watch_list" },
+        client_message_id: null,
+      },
+      {
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies(
+          active.slice(0, 3).map((w) => ({
+            id: `cancel-${w.watch_id}`,
+            label: `取消 ${w.product_name.slice(0, 6)}`,
+            action: "invoke_tool" as const,
+            value: JSON.stringify({ tool: "price_cancel_watch", watch_id: w.watch_id }),
+          }))
+        ),
+        metadata: {},
+        client_message_id: null,
+      },
+    ];
+  }
+
+  if (text.startsWith('{"tool"') || text.includes("price_cancel_watch")) {
+    try {
+      const parsed = JSON.parse(text) as { tool?: string; watch_id?: string };
+      if (parsed.tool === "price_cancel_watch" && parsed.watch_id) {
+        const watch = toolPriceCancelWatch(parsed.watch_id, input.userId);
+        return [
+          {
+            role: "assistant",
+            content_type: "text",
+            content: `已取消「${watch.product_name}」的价格监控。`,
+            metadata: { watch_id: watch.watch_id },
+            client_message_id: null,
+          },
+        ];
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  const priceIntent = parsePriceWatchIntent(text);
+  if (priceIntent || /降价|价格|通知|监控/.test(text)) {
+    const contextProductId =
+      typeof input.entry_context?.product_id === "string"
+        ? input.entry_context.product_id
+        : null;
+
+    let product =
+      (contextProductId ? getProductById(contextProductId) : null) ??
+      toolPriceSearch(priceIntent?.productKeyword || text).products[0] ??
+      null;
+
+    if (!product && priceIntent?.productKeyword) {
+      product = toolPriceSearch(priceIntent.productKeyword).products[0] ?? null;
+    }
+
+    if (!product) {
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content: "没找到相关商品，请说具体一点，例如「鲜鸡蛋降到5块以下通知我」。",
+          metadata: { intent: "alert.price_watch" },
+          client_message_id: null,
+        },
+      ];
+    }
+
+    const fullProduct = getProductById(product.product_id)!;
+    const watchType = priceIntent?.watchType ?? "price_lte";
+    const targetPrice =
+      watchType === "on_sale_enter" ? null : (priceIntent?.targetPrice ?? fullProduct.price);
+
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: `好的，请确认以下价格提醒：`,
+        metadata: { intent: "alert.price_watch" },
+        client_message_id: null,
+      },
+      cardMessage(
+        buildPriceWatchConfirmCard({
+          product_id: fullProduct.product_id,
+          product_name: fullProduct.product_name,
+          watch_type: watchType,
+          target_price: targetPrice,
+          current_price: fullProduct.price,
+        })
+      ),
+    ];
+  }
+
+  if (/变质|破损|投诉|换货|胀袋|坏了|过期/.test(text)) {
+    const productKeyword = extractProductKeyword(text);
+    const contextProductId =
+      typeof input.entry_context?.product_id === "string"
+        ? input.entry_context.product_id
+        : null;
+
+    const match = toolComplaintMatch({
+      user_id: input.userId,
+      product_name: productKeyword,
+      product_id: contextProductId,
+    });
+
+    const productName =
+      match.product_name?.toString() ||
+      (match.product_id ? getProductById(match.product_id)?.product_name : null) ||
+      productKeyword;
+    const purchase = match.purchases[0];
+
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: purchase
+          ? `已找到您 ${purchase.purchased_at.slice(0, 10)} 的购买记录。请确认后提交客诉工单。`
+          : "未匹配到 POS 购买记录，提交后可能需要店长审批。请确认信息：",
+        metadata: { intent: "service.complaint" },
+        client_message_id: null,
+      },
+      cardMessage(
+        buildComplaintConfirmCard({
+          product_id: match.product_id,
+          product_name: productName,
+          complaint_type: detectComplaintType(text),
+          description: text,
+          purchase_id: purchase?.purchase_id ?? null,
+        })
+      ),
+    ];
+  }
+
+  if (/客诉|工单/.test(text) && /查询|进度|查看/.test(text)) {
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: "您可以在「我的 → 设置 → 通知中心」查看客诉进度，或描述商品问题我帮您提交新工单。",
+        metadata: { intent: "service.complaint_status" },
+        client_message_id: null,
+      },
+    ];
+  }
+
+  if (/家庭档案|过敏|忌口|慢性病|成员.*信息|我的家庭/.test(text)) {
+    const profile = toolFamilyProfileGet(input.userId);
+    const replies: Reply[] = [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: `${profile.message}\n\n${profile.member_lines.join("\n")}`,
+        metadata: { intent: "onboarding.family_profile" },
+        client_message_id: null,
+      },
+      {
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies(familyProfileQuickReplies(profile.profile_complete)),
+        metadata: {},
+        client_message_id: null,
+      },
+    ];
+    return replies;
+  }
+
+  if (/今晚|吃什么|推荐.*菜|做什么菜|拿手菜|晚餐|午饭|早餐/.test(text)) {
+    const result = toolMealSuggest({ user_id: input.userId, limit: 5 });
+    const replies: Reply[] = [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: result.message,
+        metadata: { intent: "kitchen.meal", recipe_ids: result.recipes.map((r) => r.recipe_id) },
+        client_message_id: null,
+      },
+    ];
+
+    if (result.recipes.length > 0 && result.recipes[0].recommend_labels?.length) {
+      const hint = result.recipes[0].recommend_labels.join(" · ");
+      replies[0].content += `\n\n例如「${result.recipes[0].recipe_name}」：${hint}`;
+    }
+
+    if (!result.profile_complete) {
+      replies.push({
+        role: "assistant",
+        content_type: "text",
+        content: `您已完善 ${result.completed_count}/${result.family_size} 位成员。补充过敏/忌口信息后，推荐会更精准，完善还可领 ¥5 券。`,
+        metadata: { intent: "onboarding.family_profile" },
+        client_message_id: null,
+      });
+      replies.push({
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies(familyProfileQuickReplies(false)),
+        metadata: {},
+        client_message_id: null,
+      });
+    } else {
+      replies.push(...mealSuggestReplies(result.recipes));
+    }
+
+    replies.push({
+      role: "assistant",
+      content_type: "text",
+      content: `⚠️ ${result.disclaimer}`,
+      metadata: { disclaimer: true },
+      client_message_id: null,
+    });
+
+    return replies;
+  }
+
+  if (/家庭|人数|健康|偏好|(\d)\s*口/.test(text)) {
+    const sizeMatch = text.match(/(\d)\s*(?:口|人)/);
+    const family_size = sizeMatch ? Number(sizeMatch[1]) : getUserProfileSnapshot(input.userId).family_size;
+    const health_preferences: string[] = [];
+    if (/低盐|少盐/.test(text)) {
+      health_preferences.push("低盐");
+    }
+    if (/低糖|少糖/.test(text)) {
+      health_preferences.push("低糖");
+    }
+    if (/低脂/.test(text)) {
+      health_preferences.push("低脂");
+    }
+
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: "请确认要更新的家庭信息：",
+        metadata: { intent: "onboarding.profile" },
+        client_message_id: null,
+      },
+      cardMessage(
+        buildConfirmProfileCard({
+          family_size,
+          health_preferences:
+            health_preferences.length > 0
+              ? health_preferences
+              : getUserProfileSnapshot(input.userId).health_preferences,
+        })
+      ),
+    ];
+  }
+
+  if (/零食|晚上吃|怎么吃|能不能吃/.test(text)) {
+    const advice = toolSnackAdvice({ user_id: input.userId, query: text });
+    const profile = getUserProfileSnapshot(input.userId);
+    const replies: Reply[] = [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: advice.message,
+        metadata: { intent: "kitchen.snack" },
+        client_message_id: null,
+      },
+      {
+        role: "assistant",
+        content_type: "text",
+        content: `⚠️ ${advice.disclaimer}`,
+        metadata: { disclaimer: true },
+        client_message_id: null,
+      },
+    ];
+    if (!profile.family_profile_complete) {
+      replies.push({
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies(familyProfileQuickReplies(false)),
+        metadata: {},
+        client_message_id: null,
+      });
+    }
+    return replies;
+  }
+
+  if (/晒菜|广场|分享.*菜|发布.*作品/.test(text)) {
+    const caption =
+      text
+        .replace(/晒菜|广场|分享|发布|到|帮我|把|今天做的/g, "")
+        .trim() || "今天在家做了拿手菜，分享给大家～";
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: `准备发布到邻里广场：\n「${caption}」\n确认后将使用占位图发布。`,
+        metadata: { intent: "plaza.publish", draft_caption: caption },
+        client_message_id: null,
+      },
+      {
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies([
+          {
+            id: "plaza-confirm",
+            label: "确认发布",
+            action: "invoke_tool",
+            value: JSON.stringify({ tool: "plaza_publish_draft", caption }),
+          },
+        ]),
+        metadata: {},
+        client_message_id: null,
+      },
+    ];
+  }
+
+  const contextHint =
+    input.entry_context?.product_name || input.entry_context?.product_id
+      ? `看到您正在看「${input.entry_context.product_name ?? input.entry_context.product_id}」。`
+      : "";
+
+  return [
+    {
+      role: "assistant",
+      content_type: "text",
+      content: `${contextHint}我是小宁。您可以试试：「今晚吃什么」、「我的家庭档案」或「鸡蛋降到5块以下通知我」。`,
+      metadata: { intent: "general.fallback" },
+      client_message_id: null,
+    },
+  ];
+}
+
+export function handleQuickReplyInvoke(
+  userId: string,
+  sessionId: string,
+  value: string
+): Reply[] | null {
+  try {
+    const parsed = JSON.parse(value) as {
+      tool?: string;
+      watch_id?: string;
+      caption?: string;
+    };
+    if (parsed.tool === "price_cancel_watch" && parsed.watch_id) {
+      const watch = toolPriceCancelWatch(parsed.watch_id, userId);
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content: `已取消「${watch.product_name}」的价格监控。`,
+          metadata: { watch_id: watch.watch_id },
+          client_message_id: null,
+        },
+      ];
+    }
+    if (parsed.tool === "plaza_publish_draft") {
+      const draft = toolPlazaPublishDraft({
+        user_id: userId,
+        caption: parsed.caption ?? "今天在家做了拿手菜～",
+      });
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content: `已发布到邻里广场！`,
+          metadata: {
+            intent: "plaza.publish",
+            post_id: draft.post_id,
+            navigate: draft.link_path,
+          },
+          client_message_id: null,
+        },
+      ];
+    }
+  } catch {
+    return null;
+  }
+  void sessionId;
+  return null;
+}

@@ -1,0 +1,4 @@
+厚宁超市 MVP 商品图来源说明
+来源：Lorem Picsum (https://picsum.photos) — 演示用摄影图
+每商品按 product_id 固定 seed，生成时间：2026-06-16T06:56:08.942Z
+正式环境请替换为自有商品摄影图。

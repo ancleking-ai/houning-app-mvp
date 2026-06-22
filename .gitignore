@@ -1,0 +1,15 @@
+node_modules/
+dist/
+server/data/*.db
+server/data/*.db-journal
+server/data/*.db-shm
+server/data/*.db-wal
+.env
+.cursor/
+.DS_Store
+*.log
+
+# Client one-off debug / repair scripts
+client/*.cjs
+client/_w.js
+client/build*.txt

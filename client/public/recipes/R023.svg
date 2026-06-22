@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" role="img" aria-label="快手蔬菜大杂烩">
+  <defs>
+    <linearGradient id="bg-R023" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="hsl(135 55% 42%)"/>
+      <stop offset="100%" stop-color="hsl(135 45% 32%)"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg-R023)"/>
+  <circle cx="200" cy="118" r="72" fill="rgba(255,255,255,0.12)"/>
+  <text x="200" y="138" font-size="72" text-anchor="middle">🥗</text>
+  <text x="200" y="252" fill="#fff" font-size="26" font-weight="600" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif">快手蔬菜大杂烩</text>
+</svg>

@@ -1,0 +1,37 @@
+{
+  "name": "houning-app-mvp",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "seed": "npm run seed --workspace=server",
+    "dev:server": "npm run dev --workspace=server",
+    "dev:client": "npm run dev --workspace=client",
+    "dev:all": "node scripts/dev.mjs",
+    "dev": "node scripts/dev.mjs",
+    "postinstall": "node scripts/verify-native.mjs",
+    "check": "node scripts/check.mjs",
+    "check:types": "npm run check:types --workspace=server && npm run check:types --workspace=client",
+    "test:recommend": "npm run test:recommend --workspace=server",
+    "build": "npm run build --workspace=client",
+    "build:client": "npm run build --workspace=client",
+    "start": "npm run start --workspace=server",
+    "stop:dev": "node scripts/stop-dev.mjs",
+    "fix:native": "node scripts/rebuild-native.mjs",
+    "fix:deps": "node scripts/stop-dev.mjs && node scripts/rebuild-native.mjs",
+    "rebuild:native": "node scripts/rebuild-native.mjs",
+    "generate:recipe-images": "node scripts/generate-recipe-svgs.mjs",
+    "generate:product-images": "node scripts/generate-product-svgs.mjs",
+    "sync:product-images": "node scripts/sync-product-images.mjs",
+    "download:product-photos": "node scripts/download-product-photos.mjs"
+  },
+  "engines": {
+    "node": ">=20",
+    "npm": ">=9"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.3"
+  }
+}

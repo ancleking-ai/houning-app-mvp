@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" role="img" aria-label="豆瓣酱">
+  <defs>
+    <linearGradient id="bg-P040" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="hsl(15 52% 46%)"/>
+      <stop offset="100%" stop-color="hsl(15 42% 34%)"/>
+    </linearGradient>
+    <radialGradient id="shine-P040" cx="30%" cy="25%" r="55%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.35)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg-P040)"/>
+  <rect width="400" height="300" fill="url(#shine-P040)"/>
+  <ellipse cx="200" cy="230" rx="88" ry="16" fill="rgba(0,0,0,0.12)"/>
+  <circle cx="200" cy="112" r="78" fill="rgba(255,255,255,0.1)"/>
+  <text x="200" y="132" font-size="80" text-anchor="middle">🫙</text>
+  <text x="200" y="268" fill="#fff" font-size="24" font-weight="600" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif">豆瓣酱</text>
+</svg>
