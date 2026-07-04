@@ -20,11 +20,14 @@ export default function PlazaPublishPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const recipeId = searchParams.get("recipe_id") ?? "";
+  const captionSeed = searchParams.get("caption") ?? "";
   const { user } = useUser();
   const albumInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<PendingImage[]>([]);
-  const [caption, setCaption] = useState("");
+  const [caption, setCaption] = useState(() =>
+    captionSeed ? decodeURIComponent(captionSeed) : ""
+  );
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sourceSheetOpen, setSourceSheetOpen] = useState(false);

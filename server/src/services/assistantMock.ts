@@ -1,9 +1,12 @@
 import type { ChatMessage } from "./chatSessions.js";
+import { requestSessionHandoff } from "./chatSessions.js";
 import type { AssistantQuickReply } from "./assistantCards.js";
 import { serializeQuickReplies } from "./assistantCards.js";
 import type { AssistantIntent } from "./assistantRegistry.js";
 import {
   buildConfirmProfileCard,
+  buildConfirmElderProfileCard,
+  buildConfirmDeliveryCard,
   buildPriceWatchConfirmCard,
   cardMessage,
   getUserProfileSnapshot,
@@ -18,9 +21,19 @@ import {
 } from "./assistantTools.js";
 import { buildComplaintConfirmCard } from "./assistantActions.js";
 import { getProductById } from "./products.js";
+import { getUserById } from "./users.js";
+import { getCareLoopOverview } from "./careLoopOverview.js";
+import {
+  parseDeliveryFromText,
+  parseElderProfileFromText,
+} from "./elderAssistantParsing.js";
 import type { WatchType } from "./priceWatches.js";
 
 type Reply = Omit<ChatMessage, "message_id" | "session_id" | "user_id" | "created_at">;
+
+function isElderContext(entry_context?: Record<string, unknown>): boolean {
+  return entry_context?.elder_mode === true || entry_context?.layout_preference === "elder";
+}
 
 function familyProfileQuickReplies(profileComplete: boolean): AssistantQuickReply[] {
   const replies: AssistantQuickReply[] = [
@@ -182,7 +195,132 @@ export function generateMockAssistantReply(input: {
     // fall through with transcript as text
   }
 
+  const intent = input.intent;
+  const elderMode = isElderContext(input.entry_context);
+
+  if (intent === "service.handoff" || /找店长|人工客服|转人工/.test(text)) {
+    const handoff = requestSessionHandoff(input.sessionId, input.userId, text);
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: handoff.already_requested
+          ? "店长已在跟进这条会话，请稍候。您也可以继续留言，我们会看到。"
+          : "好的，已帮您联系店长。营业时间内会尽快回复；您也可以继续说明需要什么帮助。",
+        metadata: { intent: "service.handoff", handoff: true },
+        client_message_id: null,
+      },
+    ];
+  }
+
+  if (intent === "onboarding.elder_profile" || (elderMode && /登记|完善资料|个人档案/.test(text))) {
+    const parsed = parseElderProfileFromText(text);
+    const hasDetail =
+      parsed.health_tags.length > 0 ||
+      parsed.chronic_conditions.some((item) => item !== "无") ||
+      /高血压|糖尿病|过敏|低盐|我叫|我是/.test(text);
+
+    if (!hasDetail || text === "帮我登记资料" || text === "帮我登记个人资料") {
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content:
+            "我来帮您登记资料。您可以用说话的方式告诉我，例如：「我叫王阿姨，有高血压，要低盐，花生过敏」。说完我会给您确认卡片。",
+          metadata: { intent: "onboarding.elder_profile" },
+          client_message_id: null,
+        },
+        {
+          role: "assistant",
+          content_type: "quick_replies",
+          content: serializeQuickReplies([
+            {
+              id: "elder-ex1",
+              label: "示例：高血压低盐",
+              action: "send_text",
+              value: "我叫王阿姨，有高血压，要低盐",
+            },
+            {
+              id: "elder-ex2",
+              label: "示例：无过敏",
+              action: "send_text",
+              value: "我叫李叔叔，没有过敏，口味清淡",
+            },
+          ]),
+          metadata: {},
+          client_message_id: null,
+        },
+      ];
+    }
+
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: "请核对以下资料，确认后保存：",
+        metadata: { intent: "onboarding.elder_profile" },
+        client_message_id: null,
+      },
+      cardMessage(buildConfirmElderProfileCard(parsed)),
+    ];
+  }
+
+  if (intent === "onboarding.delivery" || (elderMode && /送货|收货|地址|送到/.test(text))) {
+    const parsed = parseDeliveryFromText(text);
+    const user = getUserById(input.userId);
+
+    if (!parsed) {
+      const hint = user?.delivery_address
+        ? `您当前地址是「${user.delivery_address}」。若要修改，请说：我叫XX，手机号138…，住在XX小区X栋。`
+        : "请告诉我收货人、手机号和地址，例如：「我叫王阿姨，手机13800138000，住在阳光小区3栋502」。";
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content: hint,
+          metadata: { intent: "onboarding.delivery" },
+          client_message_id: null,
+        },
+      ];
+    }
+
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: "请确认送货信息：",
+        metadata: { intent: "onboarding.delivery" },
+        client_message_id: null,
+      },
+      cardMessage(buildConfirmDeliveryCard(parsed)),
+    ];
+  }
+
   if (/你好|您好|hi|hello/.test(lower)) {
+    if (elderMode) {
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content:
+            "您好，我是小宁。可以帮您登记资料、记下送货地址、推荐拿手菜，或联系店长同事。您点下面按钮或直接说话就行。",
+          metadata: { intent: "general.greeting" },
+          client_message_id: null,
+        },
+        {
+          role: "assistant",
+          content_type: "quick_replies",
+          content: serializeQuickReplies([
+            { id: "elder-p1", label: "帮我登记资料", action: "send_text", value: "帮我登记资料" },
+            { id: "elder-p2", label: "送货地址", action: "send_text", value: "我要设置送货地址" },
+            { id: "elder-p3", label: "找店长", action: "send_text", value: "找店长" },
+          ]),
+          metadata: {},
+          client_message_id: null,
+        },
+      ];
+    }
+
     return [
       {
         role: "assistant",
@@ -519,6 +657,153 @@ export function generateMockAssistantReply(input: {
     return replies;
   }
 
+  if (
+    intent === "care.jar" ||
+    intent === "care.checkin" ||
+    intent === "care.badge" ||
+    /心意罐|攒心意|礼物目标|顾家|每日心意|签到领|今天签|顾家勋章|心意守护者|我的荣誉/.test(text)
+  ) {
+    const loop = getCareLoopOverview(input.userId);
+    const resolvedIntent =
+      intent === "care.jar" || intent === "care.checkin" || intent === "care.badge"
+        ? intent
+        : /每日心意|签到领|今天签|连续陪伴/.test(text)
+          ? "care.checkin"
+          : /顾家勋章|心意守护者|坚持顾家|礼物已送达|我的荣誉/.test(text)
+            ? "care.badge"
+            : "care.jar";
+
+    if (resolvedIntent === "care.checkin") {
+      if (!loop.enabled || loop.ui_skin !== "care_loop") {
+        return [
+          {
+            role: "assistant",
+            content_type: "text",
+            content: "签到领现金在首页红色 Banner，点进去即可签到。",
+            metadata: { intent: "care.checkin" },
+            client_message_id: null,
+          },
+          {
+            role: "assistant",
+            content_type: "quick_replies",
+            content: serializeQuickReplies([
+              { id: "cash-checkin", label: "去签到", action: "open_url", value: "/cash-checkin" },
+            ]),
+            metadata: {},
+            client_message_id: null,
+          },
+        ];
+      }
+      const jarHint =
+        loop.jar.progress_yuan > 0 && loop.beneficiary_label
+          ? `\n\n已为${loop.beneficiary_label}攒 ¥${loop.jar.progress_yuan.toFixed(2)}。`
+          : "";
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content: `${loop.checkin.calendar_headline}${jarHint} 厚宁记住了您的坚持。`,
+          metadata: { intent: "care.checkin" },
+          client_message_id: null,
+        },
+        {
+          role: "assistant",
+          content_type: "quick_replies",
+          content: serializeQuickReplies([
+            {
+              id: "care-checkin-go",
+              label: loop.checkin.checked_in_today ? "查看进度" : "去签到",
+              action: "open_url",
+              value: loop.checkin.checked_in_today ? "/care-jar" : "/cash-checkin",
+            },
+          ]),
+          metadata: {},
+          client_message_id: null,
+        },
+      ];
+    }
+
+    if (resolvedIntent === "care.badge") {
+      const badges = loop.badges.care_badges;
+      const latest = loop.badges.latest_unlock;
+      const streakHint =
+        loop.badges.streak_days_until_streak_7 > 0
+          ? `再签 ${loop.badges.streak_days_until_streak_7} 天可解锁「坚持顾家」。`
+          : "";
+      const content =
+        badges.length > 0
+          ? latest
+            ? `你获得了「${latest.badge_label}」，厚宁记住了你的坚持。${streakHint}`
+            : `您有 ${badges.length} 枚顾家成就。${streakHint}`
+          : streakHint || "坚持每日心意签到、完成换购，就能解锁顾家成就。厚宁陪您一起攒。";
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content,
+          metadata: { intent: "care.badge" },
+          client_message_id: null,
+        },
+        {
+          role: "assistant",
+          content_type: "quick_replies",
+          content: serializeQuickReplies([
+            { id: "care-badges", label: "我的荣誉", action: "open_url", value: "/plaza/badges" },
+            { id: "care-checkin-qr", label: "每日心意", action: "open_url", value: "/cash-checkin" },
+          ]),
+          metadata: {},
+          client_message_id: null,
+        },
+      ];
+    }
+
+    if (!loop.enabled || loop.ui_skin !== "care_loop") {
+      return [
+        {
+          role: "assistant",
+          content_type: "text",
+          content: "心意罐功能暂未开启，您可以先逛逛今日特价或看看菜谱推荐。",
+          metadata: { intent: "care.jar" },
+          client_message_id: null,
+        },
+      ];
+    }
+    const goal = loop.jar.active_goal;
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: goal
+          ? loop.jar.display_headline
+          : loop.jar.pending_yuan > 0
+            ? `已有 ¥${loop.jar.pending_yuan.toFixed(2)} 心意暂存，选个目标后会自动并入。厚宁陪您慢慢攒。`
+            : "设个心意目标，把日常省钱攒成送给家人的礼物。厚宁会帮您记每一笔。",
+        metadata: { intent: "care.jar" },
+        client_message_id: null,
+      },
+      {
+        role: "assistant",
+        content_type: "quick_replies",
+        content: serializeQuickReplies([
+          {
+            id: "care-jar-open",
+            label: goal ? "查看心意罐" : "选礼物目标",
+            action: "open_url",
+            value: goal ? "/care-jar" : "/care-jar/pick",
+          },
+          {
+            id: "care-checkin",
+            label: loop.copy.hub_checkin_cta,
+            action: "open_url",
+            value: "/cash-checkin",
+          },
+        ]),
+        metadata: {},
+        client_message_id: null,
+      },
+    ];
+  }
+
   if (/晒菜|广场|分享.*菜|发布.*作品/.test(text)) {
     const caption =
       text
@@ -558,7 +843,7 @@ export function generateMockAssistantReply(input: {
     {
       role: "assistant",
       content_type: "text",
-      content: `${contextHint}我是小宁。您可以试试：「今晚吃什么」、「我的家庭档案」或「鸡蛋降到5块以下通知我」。`,
+      content: `${contextHint}我是小宁。您可以试试：「今晚吃什么」、「每日心意签到」或「我的心意罐」。`,
       metadata: { intent: "general.fallback" },
       client_message_id: null,
     },

@@ -7,6 +7,7 @@ import GroupBuySection from "../components/home/GroupBuySection";
 import FlashDealsSection from "../components/home/FlashDealsSection";
 import HomeFeedSection from "../components/home/HomeFeedSection";
 import HomePromoStrip from "../components/home/HomePromoStrip";
+import HomeCareLoopBannerSection from "../components/home/HomeCareLoopBannerSection";
 import HomeQuickIcons from "../components/home/HomeQuickIcons";
 import FamilyProfileNudgeBanner from "../components/FamilyProfileNudgeBanner";
 import HomeSocialBanner from "../components/home/HomeSocialBanner";
@@ -188,6 +189,7 @@ export default function HomePage() {
           <>
             {!isSearching && (
               <>
+                <HomeCareLoopBannerSection />
                 <HomeQuickIcons hasPostPurchase={Boolean(purchaseCompletedAt)} />
                 <FamilyProfileNudgeBanner variant="home" />
                 <HomePromoStrip banner={promoBanner} />

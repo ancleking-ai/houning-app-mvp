@@ -1,4 +1,7 @@
 import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../../api/client";
+import { useUser } from "../../context/UserContext";
 
 type HomeIconItem = {
   label: string;
@@ -8,7 +11,8 @@ type HomeIconItem = {
   badge?: boolean;
 };
 
-const ICONS: HomeIconItem[] = [
+const BASE_ICONS: HomeIconItem[] = [
+  { to: "/cash-checkin", label: "签到现金", emoji: "💰" },
   { to: "/#flash-deals", label: "限时秒杀", emoji: "⏰", scrollTarget: "flash-deals" },
   { to: "/categories", label: "全部分类", emoji: "📦" },
   { to: "/recipes", label: "菜谱", emoji: "📖" },
@@ -29,13 +33,41 @@ function handleScrollClick(event: React.MouseEvent, targetId: string) {
 }
 
 export default function HomeQuickIcons({ hasPostPurchase = false }: { hasPostPurchase?: boolean }) {
+  const { user } = useUser();
+  const [checkinLabel, setCheckinLabel] = useState("签到现金");
+
+  useEffect(() => {
+    if (!user?.user_id) {
+      setCheckinLabel("签到现金");
+      return;
+    }
+    void api
+      .getCareLoopOverview(user.user_id)
+      .then((overview) => {
+        const useCareLoop =
+          overview.enabled && overview.ui_skin === "care_loop";
+        setCheckinLabel(
+          useCareLoop ? overview.copy.hub_checkin_cta : "签到现金"
+        );
+      })
+      .catch(() => setCheckinLabel("签到现金"));
+  }, [user?.user_id]);
+
+  const icons = useMemo(
+    () =>
+      BASE_ICONS.map((item, index) =>
+        index === 0 ? { ...item, label: checkinLabel } : item
+      ),
+    [checkinLabel]
+  );
+
   return (
     <section className="pdd-icons" aria-label="快捷入口">
       <div className="pdd-icons-grid">
-        {ICONS.map((item) =>
+        {icons.map((item) =>
           item.scrollTarget ? (
             <a
-              key={item.label}
+              key={item.to}
               href={item.to}
               onClick={(event) => handleScrollClick(event, item.scrollTarget!)}
               className="pdd-icon-item"
@@ -46,7 +78,7 @@ export default function HomeQuickIcons({ hasPostPurchase = false }: { hasPostPur
               <span className="pdd-icon-label">{item.label}</span>
             </a>
           ) : (
-            <Link key={item.label} to={item.to} className="pdd-icon-item relative">
+            <Link key={item.to} to={item.to} className="pdd-icon-item relative">
               <span className="pdd-icon-circle" aria-hidden>
                 {item.emoji}
               </span>

@@ -1,4 +1,6 @@
-# 厚宁超市 · 会员服务 MVP
+# 厚宁生活超市 · 会员服务 MVP
+
+[![CI](https://github.com/ancleking-ai/houning-app-mvp/actions/workflows/ci.yml/badge.svg)](https://github.com/ancleking-ai/houning-app-mvp/actions/workflows/ci.yml)
 
 社区连锁超市会员 Web 应用 MVP：今日推荐菜谱、购物清单（按货架分区）、家庭人数份量换算、快手菜专区。
 
@@ -95,6 +97,48 @@ npm run check
 ```
 
 包含：server/client TypeScript 编译检查 + 推荐引擎 fixture 验收（8 条，内存数据库，无需 `houning.db`）。
+
+## 稳定交付（试点演示）
+
+**推荐流程：** 不依赖 Vite 5173，单端口对外演示，适合内网或门店 iPad。
+
+```bash
+npm install
+npm run seed          # 首次必做
+npm run release       # check + build，与 CI 同款门禁
+npm run demo          # 构建 + 生产启动 + 冒烟检查
+```
+
+`npm run demo` 成功后访问 **http://localhost:3001**（会员端与 API 同端口）。
+
+另开终端可再次验证：
+
+```bash
+npm run smoke
+```
+
+| 入口 | 地址 | 说明 |
+|------|------|------|
+| 会员端 | http://localhost:3001 | 生产模式，无需 5173 |
+| 店长后台 | http://localhost:3001/admin/login | 默认口令见 `.env` 中 `ADMIN_TOKEN`（开发默认 `houning-admin-dev`） |
+| 推荐调试 | http://localhost:3001/admin/recommend-debug | 对照 fixture 场景 |
+| 健康检查 | http://localhost:3001/health | `db: true` 且 `products > 0` |
+
+**试点环境变量（复制 `.env.example` → `.env`）：**
+
+| 变量 | 建议 |
+|------|------|
+| `ADMIN_TOKEN` | 演示前改为强口令 |
+| `POS_PILOT_STORE_ID` | 试点门店 ID |
+| `POS_CASHIER_TOKEN` | 收银台核销口令 |
+
+**常见模式对照：**
+
+| 场景 | 命令 | 访问 |
+|------|------|------|
+| 日常开发 | `npm run dev` | http://localhost:5173 |
+| 试点演示 / 内网部署 | `npm run demo` 或 `npm run release && npm run start` | http://localhost:3001 |
+| 提交 / 发版前 | `npm run release` | — |
 
 ### 4. 浏览器访问
 

@@ -18,6 +18,381 @@ export interface UserCart {
   user_id: string;
   product_ids: string[];
   purchase_completed_at: string | null;
+  last_order?: DeliveryOrder | null;
+}
+
+export interface DeliverySlot {
+  slot_id: string;
+  label: string;
+  date_label: string;
+  time_range: string;
+}
+
+export interface DeliveryConfig {
+  store_name: string;
+  min_order: number;
+  delivery_fee: number;
+  free_delivery_threshold: number;
+  delivery_radius_km: number;
+  fulfillment_channel: "online_delivery";
+  payment_mode: "mock";
+  slots: DeliverySlot[];
+}
+
+export interface DeliveryOrderLineItem {
+  product_id: string;
+  product_name: string;
+  unit: string | null;
+  price: number;
+  shelf_zone: string;
+}
+
+export interface DeliveryOrder {
+  order_id: string;
+  user_id: string;
+  status: "pending_payment" | "paid" | "delivering" | "delivered" | "cancelled";
+  fulfillment_channel: "online_delivery";
+  product_ids: string[];
+  line_items: DeliveryOrderLineItem[];
+  subtotal: number;
+  promo_discount: number;
+  delivery_fee: number;
+  total_amount: number;
+  contact_name: string;
+  contact_phone: string;
+  delivery_address: string;
+  delivery_slot: string;
+  delivery_slot_label: string;
+  paid_at: string | null;
+  created_at: string;
+  updated_at: string;
+  houning_closing_note?: HouningClosingNote | null;
+}
+
+export interface PersistedClosingNoteRecord {
+  closing_note: HouningClosingNote;
+  source_type: "delivery_order" | "pos_purchase";
+  source_ref: string;
+  purchased_at: string;
+}
+
+export type MemberOrderChannel = "online_delivery" | "store_pos";
+
+export interface MemberOrderSummary {
+  ref_id: string;
+  channel: MemberOrderChannel;
+  purchased_at: string;
+  total_amount: number;
+  product_count: number;
+  has_closing_note: boolean;
+  closing_note_preview: string | null;
+}
+
+export interface MemberPosOrderDetail {
+  ref_id: string;
+  channel: "store_pos";
+  purchased_at: string;
+  total_amount: number;
+  product_ids: string[];
+  product_names: string[];
+  receipt_no: string | null;
+  houning_closing_note: HouningClosingNote | null;
+}
+
+export interface CheckoutResult extends PurchaseCompleteResult {
+  order: DeliveryOrder;
+  fulfillment_channel?: "online_delivery" | "store_pos" | "manual_demo";
+  source_ref?: string | null;
+}
+
+export interface CashRewardWallet {
+  user_id: string;
+  balance_yuan: number;
+  total_earned_yuan: number;
+  streak_days: number;
+  last_checkin_date: string | null;
+  withdraw_count: number;
+  checked_in_today: boolean;
+  withdraw_threshold: number;
+  can_withdraw: boolean;
+  remaining_to_withdraw: number;
+}
+
+export interface CashRewardTaskStatus {
+  task_id: string;
+  title: string;
+  description: string;
+  link_path: string;
+  completed_today: boolean;
+  claimed_today: boolean;
+  eligible: boolean;
+}
+
+export type CheckinCalendarDayState = "done" | "today_pending" | "today_done" | "locked";
+
+export interface CheckinCalendarDay {
+  day: number;
+  state: CheckinCalendarDayState;
+  label: string;
+  is_big_reward: boolean;
+}
+
+export interface CashRewardShareStatus {
+  share_ref: string;
+  share_path: string;
+  max_helps_per_day: number;
+  helps_received_today: number;
+  remaining_helps_today: number;
+}
+
+export interface CashRewardStatus {
+  wallet: CashRewardWallet;
+  checkin_calendar: CheckinCalendarDay[];
+  checkin_calendar_headline: string;
+  share: CashRewardShareStatus;
+  tasks: CashRewardTaskStatus[];
+  disclaimer: string;
+  coupon_preview: {
+    discount_yuan: number;
+    min_spend_yuan: number;
+    title: string;
+  };
+  care_loop?: CashRewardCareLoopView;
+}
+
+export interface CashRewardCareLoopView {
+  enabled: boolean;
+  ui_skin: "care_loop" | "classic_cash";
+  pending_yuan: number;
+  jar_progress_yuan: number;
+  jar_target_yuan: number;
+  progress_pct: number;
+  beneficiary_label: string | null;
+  jar_headline: string;
+  checkin_page_title: string;
+  wallet_action_label: string;
+}
+
+export interface CashCheckinResult {
+  wallet: CashRewardWallet;
+  reward_yuan: number;
+  streak_day: number;
+  balance_before: number;
+  balance_after: number;
+  jar_credited_yuan?: number;
+  wallet_credited_yuan?: number;
+  care_headline?: string;
+  badge_unlocked?: MemberBadge | null;
+}
+
+export interface CashTaskClaimResult {
+  wallet: CashRewardWallet;
+  reward_yuan: number;
+  balance_before: number;
+  balance_after: number;
+  jar_credited_yuan?: number;
+  wallet_credited_yuan?: number;
+  care_headline?: string;
+  badge_unlocked?: MemberBadge | null;
+}
+
+export interface CashWithdrawResult {
+  wallet: CashRewardWallet;
+  coupon: {
+    code: string;
+    title: string;
+    discount_yuan: number;
+    min_spend_yuan: number;
+  };
+  withdrawn_yuan: number;
+}
+
+export interface CashShareHelpResult {
+  wallet: CashRewardWallet;
+  beneficiary_user_id: string;
+  boost_yuan: number;
+  balance_before: number;
+  balance_after: number;
+  share: CashRewardShareStatus;
+}
+
+export interface AdminCashRewardConfigTask {
+  task_id: string;
+  title: string;
+  description: string;
+  reward_yuan: number;
+}
+
+export interface AdminCashRewardConfig {
+  withdraw_threshold: number;
+  coupon_discount: number;
+  coupon_min_spend: number;
+  coupon_title: string;
+  checkin_base_rewards: number[];
+  share_boost_yuan: number;
+  max_share_helps_per_day: number;
+  initial_balance_min: number;
+  initial_balance_max: number;
+  task_rewards: Record<string, number>;
+  updated_at: string | null;
+  is_custom: boolean;
+  tasks: AdminCashRewardConfigTask[];
+  stats: {
+    wallet_count: number;
+    checkins_today: number;
+    withdrawals_total: number;
+    share_helps_today: number;
+  };
+}
+
+export interface AdminCareSavingsTemplateConfig {
+  template_id: string;
+  audience: "parent" | "child";
+  enabled: boolean;
+  product_id: string;
+  title: string;
+  subtitle: string;
+  default_beneficiary_label: string;
+  compliance_note: string;
+  sort_order: number;
+}
+
+export interface AdminCareSavingsTemplateRow extends AdminCareSavingsTemplateConfig {
+  audience_label: string;
+  product_name: string | null;
+  product_price: number | null;
+  is_custom: boolean;
+}
+
+export interface AdminCareSavingsConfig {
+  delivery_subtotal_cap_ratio: number;
+  pos_fallback_ratio: number;
+  pos_fallback_max_yuan: number;
+  pos_cap_ratio: number;
+  pos_cap_max_yuan: number;
+  unlock_coupon_expires_days: number;
+  templates: AdminCareSavingsTemplateConfig[];
+  template_rows: AdminCareSavingsTemplateRow[];
+  updated_at: string | null;
+  is_custom: boolean;
+  stats: {
+    active_goals: number;
+    unlocked_goals: number;
+    redeemed_goals: number;
+    credits_today: number;
+  };
+}
+
+export interface AdminCareSavingsConfigUpdate {
+  delivery_subtotal_cap_ratio?: number;
+  pos_fallback_ratio?: number;
+  pos_fallback_max_yuan?: number;
+  pos_cap_ratio?: number;
+  pos_cap_max_yuan?: number;
+  unlock_coupon_expires_days?: number;
+  templates?: AdminCareSavingsTemplateConfig[];
+}
+
+export interface AdminCareLoopCopyConfig {
+  checkin_page_title: string;
+  wallet_action_label: string;
+  hub_title: string;
+  hub_checkin_cta: string;
+  hub_jar_cta: string;
+  hub_goal_cta: string;
+}
+
+export interface AdminCareLoopConfig {
+  enabled: boolean;
+  ui_skin: "care_loop" | "classic_cash";
+  jar_split_ratio: number;
+  streak_day7_multiplier: number;
+  show_combined_home_banner: boolean;
+  copy: AdminCareLoopCopyConfig;
+  updated_at: string | null;
+  is_custom: boolean;
+}
+
+export interface AdminCareLoopConfigUpdate {
+  enabled?: boolean;
+  ui_skin?: "care_loop" | "classic_cash";
+  jar_split_ratio?: number;
+  streak_day7_multiplier?: number;
+  show_combined_home_banner?: boolean;
+  copy?: Partial<AdminCareLoopCopyConfig>;
+}
+
+export interface AdminCareLoopStats {
+  period_days: number;
+  since: string;
+  funnel: {
+    purchase_completed: number;
+    hub_view: number;
+    goal_created: number;
+    checkin_with_jar: number;
+    redeemed: number;
+  };
+  conversion: {
+    purchase_to_hub_pct: number | null;
+    hub_to_goal_pct: number | null;
+    goal_to_checkin_pct: number | null;
+    checkin_to_redeem_pct: number | null;
+    purchase_to_redeem_pct: number | null;
+  };
+  operational: {
+    active_goals: number;
+    pending_users: number;
+    pending_yuan_total: number;
+    checkins_today: number;
+    jar_credits_period_yuan: number;
+    care_badges_awarded: number;
+  };
+  badge_distribution: Record<
+    "care_guardian" | "care_streak_7" | "care_redeemed" | "care_saver_month",
+    number
+  >;
+  daily: Array<{
+    date: string;
+    hub_views: number;
+    goal_created: number;
+    checkin_jar: number;
+    redeems: number;
+  }>;
+  analytics_totals: Record<string, number>;
+}
+
+export interface AdminClosingNoteTemplateConfig {
+  theme_id: string;
+  enabled: boolean;
+  praise: string;
+  insight: string;
+  tip: string | null;
+  closing: string;
+  sort_order: number;
+}
+
+export interface AdminClosingNoteTemplateRow extends AdminClosingNoteTemplateConfig {
+  label: string;
+  trigger_hint: string;
+  placeholders: string[];
+}
+
+export interface AdminClosingNoteConfig {
+  llm_polish_enabled: boolean;
+  llm_api_configured: boolean;
+  llm_provider_label: string | null;
+  templates: AdminClosingNoteTemplateConfig[];
+  template_rows: AdminClosingNoteTemplateRow[];
+  updated_at: string | null;
+  is_custom: boolean;
+  stats: {
+    notes_today: number;
+  };
+}
+
+export interface AdminClosingNoteConfigUpdate {
+  templates?: AdminClosingNoteTemplateConfig[];
+  llm_polish_enabled?: boolean;
 }
 
 export interface PurchaseCompleteResult {
@@ -35,6 +410,137 @@ export interface PurchaseCompleteResult {
     recommend_reason?: string;
   })[];
   recommendation_context?: string | null;
+  fulfillment_channel?: "online_delivery" | "store_pos" | "manual_demo";
+  source_ref?: string | null;
+  care_savings?: CareSavingsCreditResult;
+  houning_closing_note?: HouningClosingNote;
+}
+
+export interface HouningClosingNote {
+  theme: string;
+  praise: string;
+  insight: string;
+  tip: string | null;
+  closing: string;
+  full_text: string;
+}
+
+export interface CareGoalProduct {
+  product_id: string;
+  product_name: string;
+  price: number;
+  list_price: number | null;
+  image_url: string | null;
+  shelf_zone: string;
+}
+
+export interface CareGoal {
+  goal_id: string;
+  template_id: string;
+  audience: string;
+  beneficiary_label: string;
+  title: string;
+  subtitle: string;
+  compliance_note: string;
+  product: CareGoalProduct;
+  target_yuan: number;
+  progress_yuan: number;
+  progress_pct: number;
+  status: "active" | "unlocked" | "redeemed" | "cancelled";
+  unlocked_at: string | null;
+  redeemed_at: string | null;
+  coupon_code: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CareGoalTemplate {
+  template_id: string;
+  audience: "parent" | "child" | string;
+  audience_label?: string;
+  title: string;
+  subtitle: string;
+  product_id: string;
+  default_beneficiary_label: string;
+  compliance_note: string;
+  product: CareGoalProduct;
+  target_yuan: number;
+  recommended: boolean;
+}
+
+export interface CareSavingsLedgerEntry {
+  entry_id: string;
+  saved_yuan: number;
+  source_type:
+    | "delivery_order"
+    | "pos_purchase"
+    | "checkin"
+    | "checkin_task"
+    | "streak_bonus"
+    | "pending_release";
+  source_ref: string;
+  purchase_at: string;
+  created_at: string;
+  headline: string;
+}
+
+export interface CareSavingsCreditResult {
+  order_saved_yuan: number;
+  credited_yuan: number;
+  active_goal: CareGoal | null;
+  headline: string;
+}
+
+export interface CareSavingsOverview {
+  active_goal: CareGoal | null;
+  templates: CareGoalTemplate[];
+  ledger: CareSavingsLedgerEntry[];
+}
+
+export interface CareLoopOverview {
+  enabled: boolean;
+  ui_skin: "care_loop" | "classic_cash";
+  show_combined_home_banner: boolean;
+  beneficiary_label: string | null;
+  copy: {
+    hub_title: string;
+    hub_checkin_cta: string;
+    hub_jar_cta: string;
+    hub_goal_cta: string;
+    checkin_page_title: string;
+  };
+  jar: {
+    progress_yuan: number;
+    target_yuan: number;
+    progress_pct: number;
+    pending_yuan: number;
+    display_headline: string;
+    active_goal: CareGoal | null;
+  };
+  checkin: {
+    checked_in_today: boolean;
+    streak_days: number;
+    wallet_balance_yuan: number;
+    withdraw_threshold: number;
+    next_streak_day: number;
+    calendar_headline: string;
+  };
+  badges: {
+    care_badges: MemberBadge[];
+    latest_unlock: MemberBadge | null;
+    streak_days_until_streak_7: number;
+  };
+}
+
+export interface CreateCareGoalResult {
+  goal: CareGoal;
+  retroactive_credit: CareSavingsCreditResult | null;
+  pending_release_yuan?: number;
+}
+
+export interface RedeemCareGoalResult {
+  goal: CareGoal;
+  product_ids: string[];
 }
 
 export interface RecipeSummary {
@@ -156,6 +662,9 @@ export interface User {
   pos_member_points: number | null;
   pos_pilot_store_id: string | null;
   pos_synced_at: string | null;
+  delivery_contact_name: string | null;
+  delivery_contact_phone: string | null;
+  delivery_address: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -194,6 +703,32 @@ export interface PosPurchase {
   product_ids: string[];
   product_names: string[];
   source: "mock_pos" | "live_pos";
+  receipt_no?: string | null;
+}
+
+export interface StorePlanStatus {
+  user_id: string;
+  store_plan_product_ids: string[];
+  purchase_completed_at: string | null;
+  last_pos_purchase?: PosPurchase | null;
+  post_purchase?: PurchaseCompleteResult | null;
+}
+
+export interface PosTransactionLookup {
+  user_id: string | null;
+  member: PosDemoMember | null;
+  store_plan_product_ids: string[];
+  bound: boolean;
+  display_name: string | null;
+}
+
+export interface PosTransactionResult {
+  ok: boolean;
+  purchase: PosPurchase;
+  post_purchase: PurchaseCompleteResult & {
+    fulfillment_channel?: "store_pos";
+    source_ref?: string | null;
+  };
 }
 
 export interface PosPurchasesResult {
@@ -445,7 +980,8 @@ export type NotificationEventType =
   | "group_buy_joined"
   | "group_buy_success"
   | "food_reminder"
-  | "closing_special_deals";
+  | "closing_special_deals"
+  | "houning_closing_note";
 
 export interface ClosingSpecialDeal {
   product_id: string;
@@ -523,6 +1059,7 @@ export interface NotificationPayload {
   purchase_batch_id?: string;
   target_at?: string;
   group_buy_id?: string;
+  closing_note_theme?: string;
 }
 
 export interface AssistantCardAction {
@@ -755,6 +1292,14 @@ export interface AdminAgentChatReply {
   intent: string;
   quick_actions: AdminAgentQuickAction[];
   suggested_prompts: string[];
+  llm_used?: boolean;
+  llm_provider_label?: string | null;
+}
+
+export interface AdminAgentTeamInfo {
+  agents: AdminAgentDefinition[];
+  llm_configured: boolean;
+  llm_provider_label: string | null;
 }
 
 export interface AdminAgentChatMessage {
@@ -764,6 +1309,8 @@ export interface AdminAgentChatMessage {
   agent_label?: string;
   agent_emoji?: string;
   quick_actions?: AdminAgentQuickAction[];
+  llm_used?: boolean;
+  llm_provider_label?: string | null;
 }
 
 export interface AdminAgentPageContext {
@@ -797,6 +1344,7 @@ export interface AdminPurchasesListResult {
   purchases: AdminPurchaseListItem[];
   total: number;
   total_amount: number;
+  closing_note_count: number;
   days: number;
   since: string;
   query: string | null;
@@ -804,10 +1352,26 @@ export interface AdminPurchasesListResult {
   limit: number;
 }
 
-export interface AdminPurchaseListItem extends PosPurchase {
+export interface AdminPurchaseListItem {
+  purchase_id: string;
+  ref_id: string;
+  channel: MemberOrderChannel;
+  user_id: string;
+  pos_member_id: string | null;
+  store_id: string | null;
+  purchased_at: string;
+  total_amount: number;
+  product_ids: string[];
+  product_names: string[];
+  source: "mock_pos" | "live_pos" | "online_delivery";
+  receipt_no: string | null;
+  delivery_slot_label: string | null;
   member_display_name: string;
   member_phone: string | null;
   pos_member_card_no: string | null;
+  has_closing_note: boolean;
+  houning_closing_note: HouningClosingNote | null;
+  closing_note_preview: string | null;
 }
 
 export interface AdminCouponListItem extends MemberCoupon {
@@ -965,6 +1529,14 @@ export interface PlazaRecipePostsResult {
 
 export type PlazaBadgeType = "chef" | "frugal" | "filial";
 
+export type CareBadgeType =
+  | "care_guardian"
+  | "care_streak_7"
+  | "care_redeemed"
+  | "care_saver_month";
+
+export type MemberBadgeType = PlazaBadgeType | CareBadgeType;
+
 export interface PlazaLeaderboardEntry {
   user_id: string;
   display_name: string;
@@ -989,7 +1561,7 @@ export interface PlazaLeaderboardResult {
 export interface MemberBadge {
   badge_id: string;
   user_id: string;
-  badge_type: PlazaBadgeType;
+  badge_type: MemberBadgeType;
   badge_label: string;
   period_key: string;
   rank: number;
@@ -1081,6 +1653,8 @@ export interface AssistantStatus {
   enabled: boolean;
   active_session_id: string | null;
   unread_count: number;
+  llm_configured?: boolean;
+  llm_provider_label?: string | null;
 }
 
 export interface AssistantOpenResult {
@@ -1100,6 +1674,8 @@ export interface AssistantSendMessageResult {
     intent: string;
     agent_id: string;
     agent_label: string;
+    llm_used?: boolean;
+    llm_provider_label?: string | null;
   };
 }
 

@@ -5,6 +5,8 @@ import {
   toolComplaintGet,
   toolComplaintMatch,
   toolConfirmProfile,
+  toolConfirmElderProfile,
+  toolConfirmDelivery,
   toolFamilyProfileGet,
   toolMealSuggest,
   toolPlazaPublishDraft,
@@ -27,6 +29,8 @@ export type AssistantToolName =
   | "complaint_get"
   | "complaint_cancel"
   | "confirm_profile"
+  | "confirm_elder_profile"
+  | "confirm_delivery"
   | "family_profile_get"
   | "meal_suggest"
   | "snack_advice"
@@ -49,6 +53,8 @@ export const ASSISTANT_TOOL_REGISTRY: AssistantToolDefinition[] = [
   { name: "complaint_get", description: "查询工单", agent: "service" },
   { name: "complaint_cancel", description: "撤销工单", agent: "service" },
   { name: "confirm_profile", description: "更新家庭档案", agent: "onboarding" },
+  { name: "confirm_elder_profile", description: "保存老年会员资料", agent: "onboarding" },
+  { name: "confirm_delivery", description: "保存配送地址", agent: "onboarding" },
   { name: "family_profile_get", description: "读取家庭成员健康档案", agent: "onboarding" },
   { name: "meal_suggest", description: "按家庭档案推荐菜谱", agent: "kitchen" },
   { name: "snack_advice", description: "零食/饮食建议", agent: "kitchen" },
@@ -108,6 +114,16 @@ export function executeAssistantTool(
           ? (args.health_preferences as string[])
           : undefined,
       });
+    case "confirm_elder_profile":
+      return toolConfirmElderProfile({
+        user_id: String(args.user_id),
+        profile: args.profile as Parameters<typeof toolConfirmElderProfile>[0]["profile"],
+      });
+    case "confirm_delivery":
+      return toolConfirmDelivery({
+        user_id: String(args.user_id),
+        delivery: args.delivery as Parameters<typeof toolConfirmDelivery>[0]["delivery"],
+      });
     case "family_profile_get":
       return toolFamilyProfileGet(String(args.user_id));
     case "meal_suggest":
@@ -136,15 +152,21 @@ export function executeAssistantTool(
 export type AssistantIntent =
   | "general.greeting"
   | "general.fallback"
+  | "service.handoff"
   | "alert.price_watch"
   | "alert.price_watch_list"
   | "service.complaint"
   | "service.complaint_status"
   | "onboarding.profile"
+  | "onboarding.elder_profile"
+  | "onboarding.delivery"
   | "onboarding.family_profile"
   | "kitchen.snack"
   | "kitchen.meal"
-  | "plaza.publish";
+  | "plaza.publish"
+  | "care.jar"
+  | "care.checkin"
+  | "care.badge";
 
 export interface AssistantAgentId {
   id: "general" | "alert" | "service" | "onboarding" | "kitchen" | "plaza";
@@ -189,6 +211,15 @@ export const ASSISTANT_AGENTS: Record<AssistantAgentId["id"], AssistantAgentId> 
 
 export function classifyAssistantIntent(text: string): AssistantIntent {
   const lower = text.toLowerCase();
+  if (/找店长|人工客服|真人|转人工|找人工|联系店长/.test(text)) {
+    return "service.handoff";
+  }
+  if (/帮我登记|完善资料|个人档案|登记资料|录入信息|我的资料/.test(text)) {
+    return "onboarding.elder_profile";
+  }
+  if (/送货地址|收货地址|配送地址|送到哪|我住在|收货信息|送到家/.test(text)) {
+    return "onboarding.delivery";
+  }
   if (/你好|您好|hi|hello/.test(lower)) {
     return "general.greeting";
   }
@@ -218,6 +249,15 @@ export function classifyAssistantIntent(text: string): AssistantIntent {
   }
   if (/晒菜|广场|分享.*菜|发布.*作品/.test(text)) {
     return "plaza.publish";
+  }
+  if (/心意罐|攒心意|礼物目标|顾家|为.*攒/.test(text)) {
+    return "care.jar";
+  }
+  if (/每日心意|签到领|今天签|签到进罐|连续陪伴/.test(text)) {
+    return "care.checkin";
+  }
+  if (/顾家勋章|心意守护者|坚持顾家|礼物已送达|我的荣誉/.test(text)) {
+    return "care.badge";
   }
   return "general.fallback";
 }
