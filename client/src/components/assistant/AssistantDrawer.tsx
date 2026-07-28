@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { useAssistant } from "../../context/AssistantContext";
 
 import { useUser } from "../../context/UserContext";
+import { api } from "../../api/client";
 import { STORE_NAME } from "../../constants/brand";
 
 import AssistantInput from "./AssistantInput";
@@ -60,27 +61,32 @@ export default function AssistantDrawer({ open, onClose }: AssistantDrawerProps)
   } = useAssistant();
 
   const { isWechatLoggedIn } = useUser();
-
-
+  const [llmProviderLabel, setLlmProviderLabel] = useState<string | null>(null);
 
   useEffect(() => {
-
-    if (!open) {
-
+    if (!open || !isWechatLoggedIn) {
       return;
+    }
+    void api.getAssistantStatus().then((status) => {
+      setLlmProviderLabel(
+        status.llm_configured && status.llm_provider_label
+          ? status.llm_provider_label
+          : null
+      );
+    });
+  }, [open, isWechatLoggedIn]);
 
+  useEffect(() => {
+    if (!open) {
+      return;
     }
 
     const prev = document.body.style.overflow;
-
     document.body.style.overflow = "hidden";
 
     return () => {
-
       document.body.style.overflow = prev;
-
     };
-
   }, [open]);
 
 
@@ -137,7 +143,12 @@ export default function AssistantDrawer({ open, onClose }: AssistantDrawerProps)
 
             </h2>
 
-            <p className="truncate text-wx-xs text-wx-secondary">{STORE_NAME}助手</p>
+            <p className="truncate text-wx-xs text-wx-secondary">
+              {STORE_NAME}助手
+              {llmProviderLabel && (
+                <span className="text-emerald-600"> · {llmProviderLabel}</span>
+              )}
+            </p>
 
           </div>
 

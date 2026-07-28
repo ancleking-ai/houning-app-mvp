@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../api/client";
 import { ErrorState, SettingsSkeleton } from "../components/AsyncState";
 import FamilyProfileSummary from "../components/FamilyProfileSummary";
 import FamilySizePicker from "../components/FamilySizePicker";
 import FamilyCareSection from "../components/FamilyCareSection";
+import ElderPurchasePolicySection from "../components/ElderPurchasePolicySection";
 import HealthPreferencePicker from "../components/HealthPreferencePicker";
 import LayoutPreferencePicker from "../components/LayoutPreferencePicker";
 import ListPushSettings from "../components/ListPushSettings";
@@ -16,6 +18,7 @@ import SettingsProfileHeader from "../components/SettingsProfileHeader";
 import SettingsShortcutGrid from "../components/SettingsShortcutGrid";
 import { MpPage, MpPanel } from "../components/mp";
 import { useUser } from "../context/UserContext";
+import { useAssistant } from "../context/AssistantContext";
 import type { LayoutPreference } from "../types/api";
 
 export default function SettingsPage() {
@@ -38,8 +41,21 @@ export default function SettingsPage() {
     isWechatLoggedIn,
     retryInit,
   } = useUser();
+  const { openAssistantWithPrompt } = useAssistant();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [activeBadgeLabel, setActiveBadgeLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user?.user_id) {
+      setActiveBadgeLabel(null);
+      return;
+    }
+    void api
+      .getActiveBadgeLabel(user.user_id)
+      .then(({ label }) => setActiveBadgeLabel(label))
+      .catch(() => setActiveBadgeLabel(null));
+  }, [user?.user_id]);
 
   const handleFamilySizeChange = async (size: number) => {
     if (size === familySize) return;
@@ -131,10 +147,45 @@ export default function SettingsPage() {
           user={user}
           isWechatLoggedIn={isWechatLoggedIn}
           familySize={familySize}
+          activeBadgeLabel={activeBadgeLabel}
         />
       )}
 
       {!isElderMode && <SettingsShortcutGrid />}
+
+      {isElderMode && (
+        <MpPanel title="小宁帮您">
+          <div className="space-y-2 px-4 pb-4">
+            <p className="text-wx-sm text-wx-secondary">
+              不用填复杂表单，和小宁说话即可登记资料、保存送货地址，或联系店长。
+            </p>
+            <button
+              type="button"
+              disabled={!isWechatLoggedIn}
+              className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-wx font-medium text-white disabled:opacity-50"
+              onClick={() => openAssistantWithPrompt("帮我登记资料")}
+            >
+              让小宁帮我登记资料
+            </button>
+            <button
+              type="button"
+              disabled={!isWechatLoggedIn}
+              className="w-full rounded-xl border border-emerald-200 bg-white px-4 py-3 text-wx text-emerald-800 disabled:opacity-50"
+              onClick={() => openAssistantWithPrompt("我要设置送货地址")}
+            >
+              设置送货地址
+            </button>
+            <button
+              type="button"
+              disabled={!isWechatLoggedIn}
+              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-wx text-gray-800 disabled:opacity-50"
+              onClick={() => openAssistantWithPrompt("找店长")}
+            >
+              找店长
+            </button>
+          </div>
+        </MpPanel>
+      )}
 
       <MpPanel title="会员账号">
         {user && (
@@ -186,6 +237,7 @@ export default function SettingsPage() {
       </MpPanel>
 
       {!isElderMode && <FamilyCareSection />}
+      {!isElderMode && <ElderPurchasePolicySection />}
 
       <MpPanel title="清单推送">
         <ListPushSettings

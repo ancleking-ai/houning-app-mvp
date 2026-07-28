@@ -3,11 +3,11 @@ import AssistantDrawer from "./AssistantDrawer";
 import AssistantFab from "./AssistantFab";
 
 export default function AssistantShell() {
-  const { drawerOpen, openAssistant, closeAssistant } = useAssistant();
+  const { drawerOpen, openAssistant, closeAssistant, isElderMode } = useAssistant();
 
   return (
     <>
-      {!drawerOpen && <AssistantFab onClick={() => openAssistant()} />}
+      {!drawerOpen && !isElderMode && <AssistantFab onClick={() => openAssistant()} />}
       <AssistantDrawer open={drawerOpen} onClose={closeAssistant} />
     </>
   );

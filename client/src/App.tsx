@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import BottomNav from "./components/BottomNav";
+import ElderHelpDock from "./components/elder/ElderHelpDock";
 import AssistantShell from "./components/assistant/AssistantShell";
 import { AssistantProvider } from "./context/AssistantContext";
 import { NotificationProvider } from "./context/NotificationContext";
@@ -11,6 +12,13 @@ import FoodRemindersPage from "./pages/FoodRemindersPage";
 import GroupBuyPage from "./pages/GroupBuyPage";
 import GroupBuySharePage from "./pages/GroupBuySharePage";
 import CartPage from "./pages/CartPage";
+import CheckoutPage from "./pages/CheckoutPage";
+import ElderOrderSuccessPage from "./pages/elder/ElderOrderSuccessPage";
+import CheckInCashPage from "./pages/CheckInCashPage";
+import CareJarPage from "./pages/CareJarPage";
+import CareJarPickPage from "./pages/CareJarPickPage";
+import StorePlanPage from "./pages/StorePlanPage";
+import AdminPosDeskPage from "./pages/admin/AdminPosDeskPage";
 import CategoriesPage from "./pages/CategoriesPage";
 import HomePage from "./pages/HomePage";
 import QuickDishesPage from "./pages/QuickDishesPage";
@@ -18,6 +26,8 @@ import RecipeBrowsePage from "./pages/RecipeBrowsePage";
 import RecipeDetailPage from "./pages/RecipeDetailPage";
 import RecipeSuggestionsPage from "./pages/RecipeSuggestionsPage";
 import SettingsPage from "./pages/SettingsPage";
+import OrdersPage from "./pages/OrdersPage";
+import { DeliveryOrderDetailPage, PosOrderDetailPage } from "./pages/OrderDetailPage";
 import FamilyMembersPage from "./pages/FamilyMembersPage";
 import PlazaPage from "./pages/PlazaPage";
 import PlazaPublishPage from "./pages/PlazaPublishPage";
@@ -43,6 +53,11 @@ import AdminMembersPage from "./pages/admin/AdminMembersPage";
 import AdminMemberDetailPage from "./pages/admin/AdminMemberDetailPage";
 import AdminPurchasesPage from "./pages/admin/AdminPurchasesPage";
 import AdminCouponsPage from "./pages/admin/AdminCouponsPage";
+import AdminCashRewardsPage from "./pages/admin/AdminCashRewardsPage";
+import AdminCareSavingsPage from "./pages/admin/AdminCareSavingsPage";
+import AdminCareLoopPage from "./pages/admin/AdminCareLoopPage";
+import AdminClosingNotePage from "./pages/admin/AdminClosingNotePage";
+import AdminElderModePage from "./pages/admin/AdminElderModePage";
 import AdminAuditLogPage from "./pages/admin/AdminAuditLogPage";
 import AdminRedeemDeskPage from "./pages/admin/AdminRedeemDeskPage";
 import AdminPlazaPage from "./pages/admin/AdminPlazaPage";
@@ -53,7 +68,7 @@ import AdminAssistantInboxPage from "./pages/admin/AdminAssistantInboxPage";
 import AdminAgentsPage from "./pages/admin/AdminAgentsPage";
 
 function ConsumerLayout() {
-  const { user, layoutPreference } = useUser();
+  const { user, layoutPreference, isElderMode } = useUser();
   const location = useLocation();
   const isSharePage =
     location.pathname.startsWith("/share/plaza/") ||
@@ -70,6 +85,11 @@ function ConsumerLayout() {
   const hideNav =
     isSharePage ||
     location.pathname.startsWith("/recipes/") ||
+    location.pathname === "/checkout" ||
+    location.pathname.startsWith("/elder/order-success") ||
+    location.pathname === "/cash-checkin" ||
+    location.pathname === "/care-jar" ||
+    location.pathname === "/care-jar/pick" ||
     location.pathname.startsWith("/group-buy/") ||
     location.pathname === "/settings/food-reminders" ||
     location.pathname.startsWith("/plaza/publish") ||
@@ -90,6 +110,12 @@ function ConsumerLayout() {
           <Route path="/" element={<HomePage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/elder/order-success/:orderId" element={<ElderOrderSuccessPage />} />
+          <Route path="/store-plan" element={<StorePlanPage />} />
+          <Route path="/cash-checkin" element={<CheckInCashPage />} />
+          <Route path="/care-jar" element={<CareJarPage />} />
+          <Route path="/care-jar/pick" element={<CareJarPickPage />} />
           <Route path="/recipes" element={<RecipeBrowsePage />} />
           <Route path="/meal-plan" element={<MealPlanPage />} />
           <Route path="/recommendations" element={<RecipeSuggestionsPage />} />
@@ -109,11 +135,17 @@ function ConsumerLayout() {
           <Route path="/shopping-list" element={<ShoppingListPage />} />
           <Route path="/quick-dishes" element={<QuickDishesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/orders" element={<OrdersPage />} />
+          <Route path="/settings/orders/pos/:purchaseId" element={<PosOrderDetailPage />} />
+          <Route path="/settings/orders/:orderId" element={<DeliveryOrderDetailPage />} />
           <Route path="/settings/family-members" element={<FamilyMembersPage />} />
           <Route path="/settings/food-reminders" element={<FoodRemindersPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         {!hideNav && <BottomNav />}
+        {isElderMode && !hideNav && !hideAssistant && (
+          <ElderHelpDock visible />
+        )}
         {!hideAssistant && <AssistantShell />}
       </div>
     </AssistantProvider>
@@ -136,8 +168,14 @@ function AppLayout() {
         <Route path="members/:userId" element={<AdminMemberDetailPage />} />
         <Route path="purchases" element={<AdminPurchasesPage />} />
         <Route path="coupons" element={<AdminCouponsPage />} />
+        <Route path="cash-rewards" element={<AdminCashRewardsPage />} />
+        <Route path="care-savings" element={<AdminCareSavingsPage />} />
+        <Route path="care-loop" element={<AdminCareLoopPage />} />
+        <Route path="closing-notes" element={<AdminClosingNotePage />} />
+        <Route path="elder-mode" element={<AdminElderModePage />} />
         <Route path="audit" element={<AdminAuditLogPage />} />
         <Route path="redeem" element={<AdminRedeemDeskPage />} />
+        <Route path="pos-desk" element={<AdminPosDeskPage />} />
         <Route path="complaints" element={<AdminComplaintsPage />} />
         <Route path="assistant" element={<AdminAssistantInboxPage />} />
         <Route path="assistant/sessions/:sessionId" element={<AdminAssistantSessionPage />} />

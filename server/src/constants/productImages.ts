@@ -63,6 +63,10 @@ export const PRODUCT_IMAGE_META: Record<
   P058: { emoji: "🥬", hue: 120, name: "芹菜" },
   P059: { emoji: "🧅", hue: 280, name: "洋葱" },
   P060: { emoji: "🎃", hue: 32, name: "南瓜" },
+  P061: { emoji: "🥛", hue: 210, name: "高钙低脂奶" },
+  P062: { emoji: "💪", hue: 28, name: "优质蛋白粉" },
+  P063: { emoji: "🍼", hue: 200, name: "儿童成长牛奶" },
+  P064: { emoji: "🐟", hue: 190, name: "儿童DHA鳕鱼肠" },
 };
 
 export function getProductImageUrl(productId: string): string {

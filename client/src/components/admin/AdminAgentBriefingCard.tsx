@@ -57,6 +57,9 @@ export default function AdminAgentBriefingCard() {
         {error && <p className="text-sm text-red-600">{error}</p>}
         {briefing && (
           <>
+            {briefing.llm_used && briefing.llm_provider_label && (
+              <p className="mb-2 text-xs text-gray-500">{briefing.llm_provider_label} 生成</p>
+            )}
             <p className="whitespace-pre-wrap text-sm text-gray-800">{briefing.content}</p>
             {briefing.quick_actions.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">

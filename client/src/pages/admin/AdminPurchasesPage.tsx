@@ -1,13 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AdminApiError, adminApi } from "../../api/admin";
-import type { AdminPurchasesListResult } from "../../types/api";
+import type { AdminPurchaseListItem, AdminPurchasesListResult } from "../../types/api";
 import { formatPriceYuan } from "../../utils/price";
 
 const DAY_OPTIONS = [7, 14, 30, 90] as const;
 
 function formatTime(value: string): string {
   return new Date(value).toLocaleString();
+}
+
+function channelLabel(purchase: AdminPurchaseListItem): string {
+  if (purchase.channel === "online_delivery") {
+    return "线上";
+  }
+  return purchase.source === "live_pos" ? "POS" : "Mock";
+}
+
+function rowKey(purchase: AdminPurchaseListItem): string {
+  return `${purchase.channel}-${purchase.ref_id}`;
 }
 
 export default function AdminPurchasesPage() {
@@ -26,6 +37,7 @@ export default function AdminPurchasesPage() {
   const [result, setResult] = useState<AdminPurchasesListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,10 +74,16 @@ export default function AdminPurchasesPage() {
   const handleSearch = () => {
     setQuery(searchInput.trim());
     setOffset(0);
+    setExpandedKey(null);
   };
 
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.limit)) : 1;
   const currentPage = result ? Math.floor(result.offset / result.limit) + 1 : 1;
+
+  const toggleExpanded = (purchase: AdminPurchaseListItem) => {
+    const key = rowKey(purchase);
+    setExpandedKey((current) => (current === key ? null : key));
+  };
 
   return (
     <div className="space-y-4">
@@ -73,7 +91,7 @@ export default function AdminPurchasesPage() {
         <div>
           <h2 className="text-lg font-semibold text-gray-900">全店订单</h2>
           <p className="text-sm text-gray-500">
-            POS 采购记录 · 支持按会员、商品、订单号搜索
+            线上配送 + 门店收银 · 支持查看购后关怀语
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -84,6 +102,7 @@ export default function AdminPurchasesPage() {
               onClick={() => {
                 setDays(option);
                 setOffset(0);
+                setExpandedKey(null);
               }}
               className={[
                 "rounded-full px-3 py-1 text-sm",
@@ -129,6 +148,7 @@ export default function AdminPurchasesPage() {
               setSearchInput("");
               setQuery("");
               setOffset(0);
+              setExpandedKey(null);
             }}
             className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-600"
           >
@@ -144,7 +164,7 @@ export default function AdminPurchasesPage() {
       )}
 
       {result && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <div className="rounded-xl bg-white p-4 ring-1 ring-gray-200">
             <p className="text-sm text-gray-500">近 {result.days} 日订单</p>
             <p className="mt-1 text-2xl font-semibold text-gray-900">{result.total}</p>
@@ -156,10 +176,14 @@ export default function AdminPurchasesPage() {
             </p>
           </div>
           <div className="rounded-xl bg-white p-4 ring-1 ring-gray-200">
-            <p className="text-sm text-gray-500">数据来源</p>
-            <p className="mt-1 text-sm text-gray-700">
-              {result.purchases.some((p) => p.source === "live_pos") ? "含 live POS" : "试点 Mock POS"}
+            <p className="text-sm text-gray-500">含关怀语</p>
+            <p className="mt-1 text-2xl font-semibold text-amber-900">
+              {result.closing_note_count}
             </p>
+          </div>
+          <div className="rounded-xl bg-white p-4 ring-1 ring-gray-200">
+            <p className="text-sm text-gray-500">渠道</p>
+            <p className="mt-1 text-sm text-gray-700">线上 + 门店</p>
           </div>
         </div>
       )}
@@ -172,52 +196,100 @@ export default function AdminPurchasesPage() {
               <th className="px-3 py-2">会员</th>
               <th className="px-3 py-2">商品</th>
               <th className="px-3 py-2">金额</th>
-              <th className="px-3 py-2">来源</th>
+              <th className="px-3 py-2">渠道</th>
+              <th className="px-3 py-2">关怀语</th>
             </tr>
           </thead>
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-gray-400">
+                <td colSpan={6} className="px-3 py-8 text-center text-gray-400">
                   加载中…
                 </td>
               </tr>
             )}
             {!loading && result?.purchases.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-3 py-8 text-center text-gray-400">
+                <td colSpan={6} className="px-3 py-8 text-center text-gray-400">
                   {query ? "未找到匹配订单" : "该时段暂无订单"}
                 </td>
               </tr>
             )}
-            {result?.purchases.map((purchase) => (
-              <tr key={purchase.purchase_id} className="border-b border-gray-50">
-                <td className="px-3 py-2 text-xs text-gray-600 whitespace-nowrap">
-                  {formatTime(purchase.purchased_at)}
-                </td>
-                <td className="px-3 py-2">
-                  <Link
-                    to={`/admin/members/${purchase.user_id}`}
-                    className="font-medium text-emerald-700 hover:underline"
+            {result?.purchases.map((purchase) => {
+              const key = rowKey(purchase);
+              const expanded = expandedKey === key;
+              return (
+                <Fragment key={key}>
+                  <tr
+                    className={[
+                      "border-b border-gray-50",
+                      purchase.has_closing_note ? "cursor-pointer hover:bg-amber-50/40" : "",
+                    ].join(" ")}
+                    onClick={() => {
+                      if (purchase.has_closing_note) {
+                        toggleExpanded(purchase);
+                      }
+                    }}
                   >
-                    {purchase.member_display_name}
-                  </Link>
-                  {purchase.pos_member_card_no && (
-                    <p className="text-[11px] text-gray-400">{purchase.pos_member_card_no}</p>
+                    <td className="px-3 py-2 text-xs text-gray-600 whitespace-nowrap">
+                      {formatTime(purchase.purchased_at)}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Link
+                        to={`/admin/members/${purchase.user_id}`}
+                        className="font-medium text-emerald-700 hover:underline"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {purchase.member_display_name}
+                      </Link>
+                      {purchase.pos_member_card_no && (
+                        <p className="text-[11px] text-gray-400">{purchase.pos_member_card_no}</p>
+                      )}
+                    </td>
+                    <td className="max-w-[14rem] px-3 py-2 text-xs text-gray-600">
+                      <p className="line-clamp-2">{purchase.product_names.join("、")}</p>
+                      <p className="font-mono text-[10px] text-gray-400">{purchase.ref_id}</p>
+                      {purchase.delivery_slot_label && (
+                        <p className="text-[10px] text-gray-400">{purchase.delivery_slot_label}</p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">
+                      {formatPriceYuan(purchase.total_amount)}
+                    </td>
+                    <td className="px-3 py-2 text-xs text-gray-500">{channelLabel(purchase)}</td>
+                    <td className="px-3 py-2 text-xs">
+                      {purchase.has_closing_note ? (
+                        <button
+                          type="button"
+                          className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleExpanded(purchase);
+                          }}
+                        >
+                          💌 {expanded ? "收起" : "查看"}
+                        </button>
+                      ) : (
+                        <span className="text-gray-300">—</span>
+                      )}
+                    </td>
+                  </tr>
+                  {expanded && purchase.houning_closing_note && (
+                    <tr className="border-b border-amber-100 bg-amber-50/60">
+                      <td colSpan={6} className="px-4 py-3">
+                        <p className="text-xs font-medium text-amber-900/80">厚宁想对您说</p>
+                        <p className="mt-2 text-sm leading-relaxed text-amber-950/90">
+                          {purchase.houning_closing_note.full_text}
+                        </p>
+                        <p className="mt-2 text-[10px] text-amber-800/60">
+                          主题：{purchase.houning_closing_note.theme}
+                        </p>
+                      </td>
+                    </tr>
                   )}
-                </td>
-                <td className="max-w-[14rem] px-3 py-2 text-xs text-gray-600">
-                  <p className="line-clamp-2">{purchase.product_names.join("、")}</p>
-                  <p className="font-mono text-[10px] text-gray-400">{purchase.purchase_id}</p>
-                </td>
-                <td className="px-3 py-2 font-semibold text-gray-900 whitespace-nowrap">
-                  {formatPriceYuan(purchase.total_amount)}
-                </td>
-                <td className="px-3 py-2 text-xs text-gray-500">
-                  {purchase.source === "live_pos" ? "POS" : "Mock"}
-                </td>
-              </tr>
-            ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </section>
@@ -231,7 +303,10 @@ export default function AdminPurchasesPage() {
             <button
               type="button"
               disabled={offset <= 0 || loading}
-              onClick={() => setOffset(Math.max(0, offset - result.limit))}
+              onClick={() => {
+                setOffset(Math.max(0, offset - result.limit));
+                setExpandedKey(null);
+              }}
               className="rounded-lg border border-gray-200 px-3 py-1.5 disabled:opacity-50"
             >
               上一页
@@ -239,7 +314,10 @@ export default function AdminPurchasesPage() {
             <button
               type="button"
               disabled={offset + result.limit >= result.total || loading}
-              onClick={() => setOffset(offset + result.limit)}
+              onClick={() => {
+                setOffset(offset + result.limit);
+                setExpandedKey(null);
+              }}
               className="rounded-lg border border-gray-200 px-3 py-1.5 disabled:opacity-50"
             >
               下一页

@@ -13,3 +13,17 @@ export function buildAssistantEntryContext(
 
   return { entry_page, entry_context };
 }
+
+export function withElderAssistantContext(
+  base: Record<string, unknown>,
+  isElderMode: boolean
+): Record<string, unknown> {
+  if (!isElderMode) {
+    return base;
+  }
+  return {
+    ...base,
+    elder_mode: true,
+    layout_preference: "elder",
+  };
+}

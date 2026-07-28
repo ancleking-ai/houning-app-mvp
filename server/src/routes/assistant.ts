@@ -8,6 +8,7 @@ import {
   getAssistantStatus,
   getSessionById,
   getSessionHandoffStatus,
+  isSessionHandoffActive,
   listChatMessages,
   listChatSessions,
   openAssistantSession,
@@ -19,9 +20,11 @@ import { handleAssistantCardAction, buildOpenedPostPurchaseMessages, buildOpened
 import { getProductById } from "../services/products.js";
 import { getComplaintTicket } from "../services/complaintTickets.js";
 import { buildComplaintRedeemCard, buildComplaintTicketCard, cardMessage } from "../services/assistantTools.js";
+import { getUserById } from "../services/users.js";
 import {
   flattenReplyText,
   generateAssistantReply,
+  getAssistantLlmStatus,
   isAssistantStreamingEnabled,
   streamReplyText,
 } from "../services/assistantRouter.js";
@@ -109,7 +112,10 @@ function appendAssistantReplies(input: {
 }
 
 router.get("/status", (req, res) => {
-  res.json(getAssistantStatus(req.authUserId!));
+  res.json({
+    ...getAssistantStatus(req.authUserId!),
+    ...getAssistantLlmStatus(),
+  });
 });
 
 router.post("/open", (req, res) => {
@@ -392,6 +398,11 @@ router.post("/sessions/:sessionId/messages", async (req, res) => {
       ? (entry_context as Record<string, unknown>)
       : {}),
   };
+  const memberUser = getUserById(req.authUserId!);
+  if (memberUser?.layout_preference === "elder") {
+    mergedContext.elder_mode = true;
+    mergedContext.layout_preference = "elder";
+  }
 
   let prepared: ReturnType<typeof prepareUserMessageContent>;
   try {
@@ -425,10 +436,28 @@ router.post("/sessions/:sessionId/messages", async (req, res) => {
   });
 
   const handoffStatus = getSessionHandoffStatus(session.session_id);
-  if (handoffStatus === "human") {
+  if (isSessionHandoffActive(session.session_id)) {
+    let assistant_messages: ReturnType<typeof appendChatMessage>[] = [];
+    if (handoffStatus === "pending") {
+      assistant_messages = appendAssistantReplies({
+        session_id: session.session_id,
+        user_id: req.authUserId!,
+        replies: [
+          {
+            role: "assistant",
+            content_type: "text",
+            content:
+              "您的消息已转达店长，请稍候。营业时间内我们会尽快回复；如有紧急问题可到店服务台。",
+            metadata: { handoff_pending: true },
+            client_message_id: null,
+          },
+        ],
+      });
+    }
+
     const payload = {
       user_message,
-      assistant_messages: [] as ReturnType<typeof appendChatMessage>[],
+      assistant_messages,
       session: getSessionById(session.session_id, req.authUserId!)!,
       handoff: true,
     };
@@ -445,15 +474,26 @@ router.post("/sessions/:sessionId/messages", async (req, res) => {
     return;
   }
 
-  const routed = generateAssistantReply({
-    userText: resolved.effectiveText,
-    userId: req.authUserId!,
-    sessionId: session.session_id,
-    entry_page: session.entry_page,
-    entry_context: mergedContext,
-    inputMode: resolved.inputMode,
-    hasImage: resolved.hasImage,
-  });
+  const history = listChatMessages(session.session_id, req.authUserId!, { limit: 12 })
+    .filter((item) => item.content_type === "text" && item.role !== "system")
+    .slice(-8)
+    .map((item) => ({
+      role: item.role as "user" | "assistant",
+      content: item.content.slice(0, 1500),
+    }));
+
+  const routed = await generateAssistantReply(
+    {
+      userText: resolved.effectiveText,
+      userId: req.authUserId!,
+      sessionId: session.session_id,
+      entry_page: session.entry_page,
+      entry_context: mergedContext,
+      inputMode: resolved.inputMode,
+      hasImage: resolved.hasImage,
+    },
+    history
+  );
 
   if (useStream) {
     res.setHeader("Content-Type", "text/event-stream");
@@ -465,6 +505,8 @@ router.post("/sessions/:sessionId/messages", async (req, res) => {
         intent: routed.intent,
         agent_id: routed.agent_id,
         agent_label: routed.agent_label,
+        llm_used: routed.llm_used,
+        llm_provider_label: routed.llm_provider_label,
       })}\n\n`
     );
 
@@ -487,6 +529,8 @@ router.post("/sessions/:sessionId/messages", async (req, res) => {
         intent: routed.intent,
         agent_id: routed.agent_id,
         agent_label: routed.agent_label,
+        llm_used: routed.llm_used,
+        llm_provider_label: routed.llm_provider_label,
       },
     };
     res.write(`event: done\ndata: ${JSON.stringify(payload)}\n\n`);
@@ -508,6 +552,8 @@ router.post("/sessions/:sessionId/messages", async (req, res) => {
       intent: routed.intent,
       agent_id: routed.agent_id,
       agent_label: routed.agent_label,
+      llm_used: routed.llm_used,
+      llm_provider_label: routed.llm_provider_label,
     },
   });
 });

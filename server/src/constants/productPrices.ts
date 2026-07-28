@@ -65,6 +65,10 @@ export const PRODUCT_PRICES: Record<string, ProductPricing> = {
   P058: { price: 3.28 },
   P059: { price: 1.98 },
   P060: { price: 2.48 },
+  P061: { price: 68, list_price: 78 },
+  P062: { price: 98, list_price: 118 },
+  P063: { price: 58, list_price: 68 },
+  P064: { price: 36, list_price: 42 },
 };
 
 export function getProductPricing(productId: string): ProductPricing {

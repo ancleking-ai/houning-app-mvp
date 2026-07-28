@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS users (
   pos_pilot_store_id TEXT,
   pos_synced_at TEXT,
   family_profile_completed_at TEXT,
+  delivery_contact_name TEXT,
+  delivery_contact_phone TEXT,
+  delivery_address TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -110,6 +113,8 @@ CREATE TABLE IF NOT EXISTS pos_purchases (
   product_ids TEXT NOT NULL DEFAULT '[]',
   product_names TEXT NOT NULL DEFAULT '[]',
   source TEXT NOT NULL DEFAULT 'mock_pos',
+  receipt_no TEXT,
+  post_purchase_json TEXT,
   FOREIGN KEY (user_id) REFERENCES users (user_id)
 );
 
@@ -194,10 +199,38 @@ CREATE TABLE IF NOT EXISTS shopping_lists (
   user_id TEXT PRIMARY KEY,
   recipe_ids TEXT NOT NULL DEFAULT '[]',
   product_ids TEXT NOT NULL DEFAULT '[]',
+  store_plan_product_ids TEXT NOT NULL DEFAULT '[]',
   purchase_completed_at TEXT,
   updated_at TEXT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users (user_id)
 );
+
+-- online delivery orders (authoritative purchase for online channel)
+CREATE TABLE IF NOT EXISTS delivery_orders (
+  order_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending_payment',
+  fulfillment_channel TEXT NOT NULL DEFAULT 'online_delivery',
+  product_ids TEXT NOT NULL DEFAULT '[]',
+  line_items TEXT NOT NULL DEFAULT '[]',
+  subtotal REAL NOT NULL DEFAULT 0,
+  promo_discount REAL NOT NULL DEFAULT 0,
+  delivery_fee REAL NOT NULL DEFAULT 0,
+  total_amount REAL NOT NULL DEFAULT 0,
+  contact_name TEXT NOT NULL,
+  contact_phone TEXT NOT NULL,
+  delivery_address TEXT NOT NULL,
+  delivery_slot TEXT NOT NULL,
+  delivery_slot_label TEXT NOT NULL,
+  paid_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  houning_closing_note_json TEXT,
+  FOREIGN KEY (user_id) REFERENCES users (user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_delivery_orders_user_paid
+  ON delivery_orders (user_id, paid_at DESC);
 
 -- app_meta (key-value settings for mock inventory sync etc.)
 CREATE TABLE IF NOT EXISTS app_meta (
@@ -509,3 +542,100 @@ CREATE TABLE IF NOT EXISTS complaint_redemptions (
   FOREIGN KEY (ticket_id) REFERENCES complaint_tickets (ticket_id),
   FOREIGN KEY (user_id) REFERENCES users (user_id)
 );
+
+-- cash check-in rewards (签到领现金 MVP)
+CREATE TABLE IF NOT EXISTS cash_reward_wallets (
+  user_id TEXT PRIMARY KEY,
+  balance_yuan REAL NOT NULL DEFAULT 0,
+  total_earned_yuan REAL NOT NULL DEFAULT 0,
+  streak_days INTEGER NOT NULL DEFAULT 0,
+  last_checkin_date TEXT,
+  withdraw_count INTEGER NOT NULL DEFAULT 0,
+  initialized INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS cash_reward_checkins (
+  checkin_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  checkin_date TEXT NOT NULL,
+  reward_yuan REAL NOT NULL,
+  streak_day INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users (user_id),
+  UNIQUE(user_id, checkin_date)
+);
+
+CREATE TABLE IF NOT EXISTS cash_reward_task_completions (
+  completion_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  task_date TEXT NOT NULL,
+  reward_yuan REAL NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users (user_id),
+  UNIQUE(user_id, task_id, task_date)
+);
+
+CREATE TABLE IF NOT EXISTS cash_reward_withdrawals (
+  withdrawal_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  amount_yuan REAL NOT NULL,
+  coupon_id TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS cash_reward_share_helps (
+  help_id TEXT PRIMARY KEY,
+  beneficiary_user_id TEXT NOT NULL,
+  helper_user_id TEXT NOT NULL,
+  help_date TEXT NOT NULL,
+  boost_yuan REAL NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (beneficiary_user_id) REFERENCES users (user_id),
+  FOREIGN KEY (helper_user_id) REFERENCES users (user_id),
+  UNIQUE(beneficiary_user_id, helper_user_id, help_date)
+);
+
+CREATE TABLE IF NOT EXISTS care_savings_goals (
+  goal_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  template_id TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  beneficiary_label TEXT NOT NULL,
+  product_id TEXT NOT NULL,
+  target_yuan REAL NOT NULL,
+  progress_yuan REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('active', 'unlocked', 'redeemed', 'cancelled')),
+  unlocked_at TEXT,
+  redeemed_at TEXT,
+  coupon_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users (user_id),
+  FOREIGN KEY (product_id) REFERENCES products (product_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_care_savings_goals_user_status
+  ON care_savings_goals (user_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS care_savings_ledger (
+  entry_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  goal_id TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_ref TEXT NOT NULL,
+  saved_yuan REAL NOT NULL,
+  saved_breakdown_json TEXT,
+  purchase_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users (user_id),
+  FOREIGN KEY (goal_id) REFERENCES care_savings_goals (goal_id),
+  UNIQUE(source_type, source_ref, goal_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_care_savings_ledger_user
+  ON care_savings_ledger (user_id, created_at DESC);

@@ -22,7 +22,10 @@ export type NotificationEventType =
   | "group_buy_joined"
   | "group_buy_success"
   | "food_reminder"
-  | "closing_special_deals";
+  | "closing_special_deals"
+  | "houning_closing_note"
+  | "elder_family_sync"
+  | "elder_assist_update";
 
 export interface NotificationPayload {
   actor_user_id?: string;
@@ -46,8 +49,13 @@ export interface NotificationPayload {
   close_time?: string;
   deal_product_ids?: string[];
   push_date?: string;
+  closing_note_theme?: string;
   assistant_open?: boolean;
   assistant_notify?: Record<string, unknown>;
+  purchase_id?: string;
+  fulfillment_channel?: string;
+  request_id?: string;
+  status?: string;
 }
 
 export interface Notification {

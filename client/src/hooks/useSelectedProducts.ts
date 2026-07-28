@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useUser } from "../context/UserContext";
 import { trackEvent } from "../utils/analytics";
+import type { DeliveryOrder } from "../types/api";
 import { getSelectedProducts, setLastSuggestions, setSelectedProducts, clearLastPurchaseContext, clearPostPurchaseAssistantPushed } from "../utils/storage";
 export function useSelectedProducts() {
   const { user } = useUser();
@@ -14,6 +15,7 @@ export function useSelectedProducts() {
   const [purchaseCompletedAt, setPurchaseCompletedAt] = useState<string | null>(
     null
   );
+  const [lastOrder, setLastOrder] = useState<DeliveryOrder | null>(null);
   const persistTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -30,6 +32,7 @@ export function useSelectedProducts() {
           setSelectedProducts(cart.product_ids);
           setSelectedProductsState(cart.product_ids);
           setPurchaseCompletedAt(cart.purchase_completed_at);
+          setLastOrder(cart.last_order ?? null);
         }
       } catch {
         if (!cancelled) {
@@ -116,6 +119,7 @@ export function useSelectedProducts() {
     }
     persist([]);
     setPurchaseCompletedAt(null);
+    setLastOrder(null);
     clearLastPurchaseContext();
     clearPostPurchaseAssistantPushed();
     setLastSuggestions([]);
@@ -125,6 +129,7 @@ export function useSelectedProducts() {
     selectedProducts,
     syncReady,
     purchaseCompletedAt,
+    lastOrder,
     toggleProduct,
     seedProducts,
     clearProducts,

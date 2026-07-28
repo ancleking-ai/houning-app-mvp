@@ -16,7 +16,14 @@ import {
   type ComplaintType,
   isValidComplaintType,
 } from "./complaintTickets.js";
-import { patchUser, getUserById } from "./users.js";
+import { patchUser, getUserById, updateUserDeliveryProfile } from "./users.js";
+import {
+  listFamilyMembers,
+  replaceFamilyMembers,
+  type FamilyMemberInput,
+} from "./familyMembers.js";
+import type { ParsedDeliveryInfo, ParsedElderProfile } from "./elderAssistantParsing.js";
+import { maskPhoneForDisplay } from "./elderAssistantParsing.js";
 import {
   getFamilyProfileSnapshot,
   snackViolatesFamilyProfile,
@@ -28,6 +35,8 @@ import {
   type AssistantCard,
   serializeCard,
 } from "./assistantCards.js";
+import { matchReorderCandidates } from "./elderReorder.js";
+import { getSavedProductIds, saveProductIds } from "./savedShoppingList.js";
 
 export function toolPriceSearch(query: string) {
   const products = searchProducts(query.trim()).slice(0, 8).map((p) => ({
@@ -319,6 +328,118 @@ export function buildConfirmProfileCard(input: {
   };
 }
 
+export function buildConfirmElderProfileCard(input: ParsedElderProfile): AssistantCard {
+  return {
+    card_type: "confirm_elder_profile",
+    title: "确认您的资料",
+    subtitle: "60 岁+ 会员专属建档",
+    fields: [
+      { label: "称呼", value: input.nickname },
+      { label: "年龄段", value: "60 岁+" },
+      {
+        label: "健康偏好",
+        value: input.health_tags.length > 0 ? input.health_tags.join("、") : "未特别说明",
+      },
+      {
+        label: "慢性病",
+        value: input.chronic_conditions.join("、"),
+      },
+      {
+        label: "食物过敏",
+        value: input.food_allergies.join("、"),
+      },
+    ],
+    actions: [
+      { id: "confirm", label: "确认保存", style: "primary" },
+      { id: "cancel", label: "再改改", style: "default" },
+    ],
+    payload: { ...input },
+  };
+}
+
+export function buildConfirmDeliveryCard(input: ParsedDeliveryInfo): AssistantCard {
+  return {
+    card_type: "confirm_delivery",
+    title: "确认送货信息",
+    subtitle: "确认后将用于配送订单",
+    fields: [
+      { label: "收货人", value: input.contact_name },
+      {
+        label: "手机号",
+        value: input.contact_phone ? maskPhoneForDisplay(input.contact_phone) : "待补充",
+      },
+      { label: "地址", value: input.delivery_address },
+    ],
+    actions: [
+      { id: "confirm", label: "确认保存", style: "primary" },
+      { id: "cancel", label: "暂不修改", style: "default" },
+    ],
+    payload: { ...input },
+  };
+}
+
+export function toolConfirmElderProfile(input: {
+  user_id: string;
+  profile: ParsedElderProfile;
+}) {
+  const member: FamilyMemberInput = {
+    nickname: input.profile.nickname,
+    relation: "self",
+    age_group: "60+",
+    health_tags:
+      input.profile.health_tags.length > 0 ? input.profile.health_tags : ["清淡"],
+    taste_preferences: [],
+    food_allergies: input.profile.food_allergies,
+    chronic_conditions: input.profile.chronic_conditions,
+    dietary_restrictions: [],
+    dietary_goals: [],
+    nutrition_focus: [],
+    custom_notes: input.profile.custom_notes,
+  };
+
+  const existing = listFamilyMembers(input.user_id);
+  const self = existing.find((item) => item.relation === "self");
+  if (self) {
+    member.member_id = self.member_id;
+  }
+
+  const { status, user } = replaceFamilyMembers(input.user_id, [member]);
+  return {
+    nickname: input.profile.nickname,
+    profile_complete: status.profile_complete,
+    family_size: user.family_size,
+    health_preferences: status.aggregated_health_preferences,
+  };
+}
+
+export function toolConfirmDelivery(input: {
+  user_id: string;
+  delivery: ParsedDeliveryInfo;
+}) {
+  const phone = input.delivery.contact_phone.replace(/\D/g, "");
+  if (phone.length !== 11) {
+    throw new Error("请提供 11 位手机号");
+  }
+  if (input.delivery.delivery_address.length < 4) {
+    throw new Error("地址太短，请说详细一些");
+  }
+
+  const user = updateUserDeliveryProfile(input.user_id, {
+    delivery_contact_name: input.delivery.contact_name,
+    delivery_contact_phone: phone,
+    delivery_address: input.delivery.delivery_address,
+  });
+  if (!user) {
+    throw new Error("用户不存在");
+  }
+
+  return {
+    contact_name: user.delivery_contact_name,
+    contact_phone: user.delivery_contact_phone,
+    delivery_address: user.delivery_address,
+  };
+}
+
 export function cardMessage(card: AssistantCard) {
   return {
     role: "assistant" as const,
@@ -401,5 +522,64 @@ export function toolPlazaPublishDraft(input: {
     post_id: post.post_id,
     caption: post.caption,
     link_path: `/plaza/posts/${post.post_id}`,
+  };
+}
+
+export function buildConfirmReorderCard(input: {
+  product_id: string;
+  product_name: string;
+  unit_price: number;
+  purchase_count?: number;
+  match_reason?: string;
+}): AssistantCard {
+  const historyHint =
+    input.purchase_count && input.purchase_count > 0
+      ? `您买过 ${input.purchase_count} 次`
+      : input.match_reason === "frequent"
+        ? "常买推荐"
+        : "厚宁在售";
+
+  return {
+    card_type: "confirm_reorder",
+    title: "确认加入清单？",
+    subtitle: "这只是建议，不买也可以",
+    fields: [
+      { label: "商品", value: input.product_name },
+      { label: "单价", value: `¥${input.unit_price.toFixed(2)}` },
+      { label: "来源", value: historyHint },
+    ],
+    actions: [
+      { id: "confirm", label: "是，加入清单", style: "primary" },
+      { id: "cancel", label: "不是这个", style: "default" },
+    ],
+    payload: {
+      product_id: input.product_id,
+      product_name: input.product_name,
+      unit_price: input.unit_price,
+    },
+  };
+}
+
+export function toolReorderProduct(input: { user_id: string; query: string }) {
+  return matchReorderCandidates(input.user_id, input.query, 3);
+}
+
+export function toolAddProductToCart(input: {
+  user_id: string;
+  product_id: string;
+}): { product_id: string; product_name: string; cart_size: number } {
+  const product = getProductById(input.product_id);
+  if (!product) {
+    throw new Error("商品不存在或已下架");
+  }
+  const current = getSavedProductIds(input.user_id);
+  const next = current.includes(product.product_id)
+    ? current
+    : [...current, product.product_id];
+  saveProductIds(input.user_id, next);
+  return {
+    product_id: product.product_id,
+    product_name: product.product_name,
+    cart_size: next.length,
   };
 }

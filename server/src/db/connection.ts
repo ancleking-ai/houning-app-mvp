@@ -8,6 +8,13 @@ import { PRODUCT_PRICES } from "../constants/productPrices.js";
 import { PRODUCT_IMAGE_META } from "../constants/productImages.js";
 import { syncProductImageUrlsInDb } from "../utils/productImagePath.js";
 import { backfillRecipeIngredientRoles } from "../services/recipeIngredientRoles.js";
+import {
+  ELDER_DEFAULT_ANOMALY_AMOUNT_YUAN,
+  ELDER_DEFAULT_EXCLUDED_CATEGORIES,
+  ELDER_DEFAULT_PIN_PRODUCT_IDS,
+  ELDER_DEFAULT_STORE_PHONE,
+  ELDER_PILOT_STORE_ID,
+} from "../constants/elderMode.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -79,6 +86,24 @@ function runMigrations(): void {
   if (!names.has("purchase_completed_at")) {
     db.exec(`ALTER TABLE shopping_lists ADD COLUMN purchase_completed_at TEXT`);
   }
+  if (!names.has("store_plan_product_ids")) {
+    db.exec(
+      `ALTER TABLE shopping_lists ADD COLUMN store_plan_product_ids TEXT NOT NULL DEFAULT '[]'`
+    );
+  }
+
+  const posPurchaseColumns = db
+    .prepare(`PRAGMA table_info(pos_purchases)`)
+    .all() as { name: string }[];
+  const posPurchaseNames = new Set(posPurchaseColumns.map((column) => column.name));
+  if (posPurchaseColumns.length > 0) {
+    if (!posPurchaseNames.has("receipt_no")) {
+      db.exec(`ALTER TABLE pos_purchases ADD COLUMN receipt_no TEXT`);
+    }
+    if (!posPurchaseNames.has("post_purchase_json")) {
+      db.exec(`ALTER TABLE pos_purchases ADD COLUMN post_purchase_json TEXT`);
+    }
+  }
 
   const recipeColumns = db
     .prepare(`PRAGMA table_info(recipes)`)
@@ -106,6 +131,50 @@ function runMigrations(): void {
   }
   if (!userNames.has("family_profile_completed_at")) {
     db.exec(`ALTER TABLE users ADD COLUMN family_profile_completed_at TEXT`);
+  }
+  const deliveryUserColumns: [string, string][] = [
+    ["delivery_contact_name", "TEXT"],
+    ["delivery_contact_phone", "TEXT"],
+    ["delivery_address", "TEXT"],
+  ];
+  for (const [name, ddl] of deliveryUserColumns) {
+    if (!userNames.has(name)) {
+      db.exec(`ALTER TABLE users ADD COLUMN ${name} ${ddl}`);
+    }
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS delivery_orders (
+      order_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending_payment',
+      fulfillment_channel TEXT NOT NULL DEFAULT 'online_delivery',
+      product_ids TEXT NOT NULL DEFAULT '[]',
+      line_items TEXT NOT NULL DEFAULT '[]',
+      subtotal REAL NOT NULL DEFAULT 0,
+      promo_discount REAL NOT NULL DEFAULT 0,
+      delivery_fee REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      contact_name TEXT NOT NULL,
+      contact_phone TEXT NOT NULL,
+      delivery_address TEXT NOT NULL,
+      delivery_slot TEXT NOT NULL,
+      delivery_slot_label TEXT NOT NULL,
+      paid_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_delivery_orders_user_paid
+      ON delivery_orders (user_id, paid_at DESC);
+  `);
+
+  const deliveryOrderColumns = db
+    .prepare(`PRAGMA table_info(delivery_orders)`)
+    .all() as { name: string }[];
+  const deliveryOrderNames = new Set(deliveryOrderColumns.map((column) => column.name));
+  if (deliveryOrderColumns.length > 0 && !deliveryOrderNames.has("houning_closing_note_json")) {
+    db.exec(`ALTER TABLE delivery_orders ADD COLUMN houning_closing_note_json TEXT`);
   }
 
   const familyProfilesTable = db
@@ -878,6 +947,225 @@ function runWave5Migrations(): void {
     CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_action
       ON admin_audit_logs (action, created_at DESC);
   `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cash_reward_wallets (
+      user_id TEXT PRIMARY KEY,
+      balance_yuan REAL NOT NULL DEFAULT 0,
+      total_earned_yuan REAL NOT NULL DEFAULT 0,
+      streak_days INTEGER NOT NULL DEFAULT 0,
+      last_checkin_date TEXT,
+      withdraw_count INTEGER NOT NULL DEFAULT 0,
+      initialized INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id)
+    );
+    CREATE TABLE IF NOT EXISTS cash_reward_checkins (
+      checkin_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      checkin_date TEXT NOT NULL,
+      reward_yuan REAL NOT NULL,
+      streak_day INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id),
+      UNIQUE(user_id, checkin_date)
+    );
+    CREATE TABLE IF NOT EXISTS cash_reward_task_completions (
+      completion_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      task_date TEXT NOT NULL,
+      reward_yuan REAL NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id),
+      UNIQUE(user_id, task_id, task_date)
+    );
+    CREATE TABLE IF NOT EXISTS cash_reward_withdrawals (
+      withdrawal_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      amount_yuan REAL NOT NULL,
+      coupon_id TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id)
+    );
+    CREATE TABLE IF NOT EXISTS cash_reward_share_helps (
+      help_id TEXT PRIMARY KEY,
+      beneficiary_user_id TEXT NOT NULL,
+      helper_user_id TEXT NOT NULL,
+      help_date TEXT NOT NULL,
+      boost_yuan REAL NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (beneficiary_user_id) REFERENCES users (user_id),
+      FOREIGN KEY (helper_user_id) REFERENCES users (user_id),
+      UNIQUE(beneficiary_user_id, helper_user_id, help_date)
+    );
+  `);
+
+  runCareSavingsMigrations();
+}
+
+function runCareSavingsMigrations(): void {
+  const db = getDb();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS care_savings_goals (
+      goal_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      template_id TEXT NOT NULL,
+      audience TEXT NOT NULL,
+      beneficiary_label TEXT NOT NULL,
+      product_id TEXT NOT NULL,
+      target_yuan REAL NOT NULL,
+      progress_yuan REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL CHECK (status IN ('active', 'unlocked', 'redeemed', 'cancelled')),
+      unlocked_at TEXT,
+      redeemed_at TEXT,
+      coupon_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id),
+      FOREIGN KEY (product_id) REFERENCES products (product_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_care_savings_goals_user_status
+      ON care_savings_goals (user_id, status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS care_savings_ledger (
+      entry_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      goal_id TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      source_ref TEXT NOT NULL,
+      saved_yuan REAL NOT NULL,
+      saved_breakdown_json TEXT,
+      purchase_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id),
+      FOREIGN KEY (goal_id) REFERENCES care_savings_goals (goal_id),
+      UNIQUE(source_type, source_ref, goal_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_care_savings_ledger_user
+      ON care_savings_ledger (user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS care_savings_pending (
+      user_id TEXT PRIMARY KEY,
+      pending_yuan REAL NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users (user_id)
+    );
+  `);
+
+  const ledgerColumns = db
+    .prepare(`PRAGMA table_info(care_savings_ledger)`)
+    .all() as { name: string }[];
+  if (!ledgerColumns.some((column) => column.name === "meta_json")) {
+    db.exec(`ALTER TABLE care_savings_ledger ADD COLUMN meta_json TEXT`);
+  }
+
+  const checkinColumns = db
+    .prepare(`PRAGMA table_info(cash_reward_checkins)`)
+    .all() as { name: string }[];
+  if (!checkinColumns.some((column) => column.name === "jar_credited_yuan")) {
+    db.exec(`ALTER TABLE cash_reward_checkins ADD COLUMN jar_credited_yuan REAL NOT NULL DEFAULT 0`);
+  }
+  if (!checkinColumns.some((column) => column.name === "wallet_credited_yuan")) {
+    db.exec(
+      `ALTER TABLE cash_reward_checkins ADD COLUMN wallet_credited_yuan REAL NOT NULL DEFAULT 0`
+    );
+  }
+
+  runElderModeMigrations();
+}
+
+function runElderModeMigrations(): void {
+  const db = getDb();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS elder_mode_config (
+      store_id TEXT PRIMARY KEY,
+      store_phone TEXT NOT NULL,
+      excluded_categories TEXT NOT NULL DEFAULT '["营养保健"]',
+      anomaly_amount_yuan REAL NOT NULL DEFAULT 200,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS elder_frequent_pins (
+      store_id TEXT NOT NULL,
+      product_id TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      label TEXT,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (store_id, product_id),
+      FOREIGN KEY (product_id) REFERENCES products (product_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_elder_frequent_pins_store_sort
+      ON elder_frequent_pins (store_id, sort_order ASC);
+
+    CREATE TABLE IF NOT EXISTS elder_assist_requests (
+      request_id TEXT PRIMARY KEY,
+      store_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      phone TEXT,
+      source TEXT NOT NULL,
+      note TEXT,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'acknowledged', 'resolved', 'cancelled')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      acknowledged_at TEXT,
+      resolved_at TEXT,
+      FOREIGN KEY (user_id) REFERENCES users (user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_elder_assist_store_status
+      ON elder_assist_requests (store_id, status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS caregiver_purchase_policies (
+      elder_user_id TEXT NOT NULL,
+      caregiver_user_id TEXT NOT NULL,
+      blocked_categories TEXT NOT NULL DEFAULT '["营养保健"]',
+      blocked_product_ids TEXT NOT NULL DEFAULT '[]',
+      notify_on_ai_order INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (elder_user_id, caregiver_user_id),
+      FOREIGN KEY (elder_user_id) REFERENCES users (user_id),
+      FOREIGN KEY (caregiver_user_id) REFERENCES users (user_id)
+    );
+  `);
+
+  seedElderModeDefaults(db);
+}
+
+function seedElderModeDefaults(db: Database.Database): void {
+  const configRow = db
+    .prepare(`SELECT store_id FROM elder_mode_config WHERE store_id = ?`)
+    .get(ELDER_PILOT_STORE_ID) as { store_id: string } | undefined;
+
+  if (!configRow) {
+    db.prepare(
+      `INSERT INTO elder_mode_config (
+         store_id, store_phone, excluded_categories, anomaly_amount_yuan, updated_at
+       ) VALUES (?, ?, ?, ?, ?)`
+    ).run(
+      ELDER_PILOT_STORE_ID,
+      ELDER_DEFAULT_STORE_PHONE,
+      JSON.stringify(ELDER_DEFAULT_EXCLUDED_CATEGORIES),
+      ELDER_DEFAULT_ANOMALY_AMOUNT_YUAN,
+      new Date().toISOString()
+    );
+  }
+
+  const pinCount = db
+    .prepare(`SELECT COUNT(*) AS n FROM elder_frequent_pins WHERE store_id = ?`)
+    .get(ELDER_PILOT_STORE_ID) as { n: number };
+
+  if ((pinCount?.n ?? 0) === 0) {
+    const now = new Date().toISOString();
+    const insert = db.prepare(
+      `INSERT INTO elder_frequent_pins (store_id, product_id, sort_order, label, updated_at)
+       VALUES (?, ?, ?, ?, ?)`
+    );
+    ELDER_DEFAULT_PIN_PRODUCT_IDS.forEach((productId, index) => {
+      insert.run(ELDER_PILOT_STORE_ID, productId, index, "店长推荐", now);
+    });
+  }
 }
 
 export function verifyUserSchema(): string[] {
@@ -909,6 +1197,7 @@ export function resetTables(): void {
     DELETE FROM recommendation_impressions;
     DELETE FROM member_habit_tags;
     DELETE FROM pos_purchases;
+    DELETE FROM delivery_orders;
     DELETE FROM auth_sessions;
     DELETE FROM shopping_lists;
     DELETE FROM household_members;

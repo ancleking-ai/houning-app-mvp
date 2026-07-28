@@ -232,6 +232,38 @@ export const adminApi = {
     );
   },
 
+  lookupPosMember(input: { phone?: string; member_card_no?: string; user_id?: string }) {
+    const params = new URLSearchParams();
+    if (input.phone) params.set("phone", input.phone);
+    if (input.member_card_no) params.set("member_card_no", input.member_card_no);
+    if (input.user_id) params.set("user_id", input.user_id);
+    return adminRequest<import("../types/api.js").PosTransactionLookup>(
+      `/pos/lookup?${params.toString()}`
+    );
+  },
+
+  simulatePosTransaction(input: {
+    phone?: string;
+    member_card_no?: string;
+    user_id?: string;
+    product_ids: string[];
+    receipt_no?: string;
+  }) {
+    return adminRequest<import("../types/api.js").PosTransactionResult>(
+      "/pos/simulate-transaction",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  getRecentPosTransactions(limit = 20) {
+    return adminRequest<{ purchases: import("../types/api.js").PosPurchase[] }>(
+      `/pos/recent-transactions?limit=${limit}`
+    );
+  },
+
   getMemberPurchases(userId: string, limit = 10) {
     return adminRequest<{ purchases: import("../types/api.js").PosPurchase[] }>(
       `/members/${userId}/purchases?limit=${limit}`
@@ -562,7 +594,7 @@ export const adminApi = {
   },
 
   getAgentTeam() {
-    return adminRequest<{ agents: import("../types/api.js").AdminAgentDefinition[] }>(
+    return adminRequest<import("../types/api.js").AdminAgentTeamInfo>(
       "/agent-team/agents"
     );
   },
@@ -590,6 +622,192 @@ export const adminApi = {
         method: "POST",
         body: JSON.stringify(input),
       }
+    );
+  },
+
+  getCashRewardConfig() {
+    return adminRequest<import("../types/api.js").AdminCashRewardConfig>(
+      "/cash-rewards/config"
+    );
+  },
+
+  updateCashRewardConfig(body: Partial<import("../types/api.js").AdminCashRewardConfig>) {
+    return adminRequest<import("../types/api.js").AdminCashRewardConfig>(
+      "/cash-rewards/config",
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }
+    );
+  },
+
+  resetCashRewardConfig() {
+    return adminRequest<import("../types/api.js").AdminCashRewardConfig>(
+      "/cash-rewards/config/reset",
+      { method: "POST" }
+    );
+  },
+
+  getCareSavingsConfig() {
+    return adminRequest<import("../types/api.js").AdminCareSavingsConfig>(
+      "/care-savings/config"
+    );
+  },
+
+  updateCareSavingsConfig(body: import("../types/api.js").AdminCareSavingsConfigUpdate) {
+    return adminRequest<import("../types/api.js").AdminCareSavingsConfig>(
+      "/care-savings/config",
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }
+    );
+  },
+
+  resetCareSavingsConfig() {
+    return adminRequest<import("../types/api.js").AdminCareSavingsConfig>(
+      "/care-savings/config/reset",
+      { method: "POST" }
+    );
+  },
+
+  getCareLoopConfig() {
+    return adminRequest<import("../types/api.js").AdminCareLoopConfig>(
+      "/care-loop/config"
+    );
+  },
+
+  updateCareLoopConfig(body: import("../types/api.js").AdminCareLoopConfigUpdate) {
+    return adminRequest<import("../types/api.js").AdminCareLoopConfig>(
+      "/care-loop/config",
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }
+    );
+  },
+
+  resetCareLoopConfig() {
+    return adminRequest<import("../types/api.js").AdminCareLoopConfig>(
+      "/care-loop/config/reset",
+      { method: "POST" }
+    );
+  },
+
+  getCareLoopStats(days = 7) {
+    return adminRequest<import("../types/api.js").AdminCareLoopStats>(
+      `/care-loop/stats?days=${days}`
+    );
+  },
+
+  settleCareSaverMonthly() {
+    return adminRequest<{
+      settled: boolean;
+      period_key: string;
+      badges: import("../types/api.js").MemberBadge[];
+    }>("/care-loop/settle-care-saver", { method: "POST" });
+  },
+
+  getClosingNoteConfig() {
+    return adminRequest<import("../types/api.js").AdminClosingNoteConfig>(
+      "/closing-notes/config"
+    );
+  },
+
+  updateClosingNoteConfig(body: import("../types/api.js").AdminClosingNoteConfigUpdate) {
+    return adminRequest<import("../types/api.js").AdminClosingNoteConfig>(
+      "/closing-notes/config",
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }
+    );
+  },
+
+  resetClosingNoteConfig() {
+    return adminRequest<import("../types/api.js").AdminClosingNoteConfig>(
+      "/closing-notes/config/reset",
+      { method: "POST" }
+    );
+  },
+
+  getElderModeConfig() {
+    return adminRequest<{
+      store_id: string;
+      store_phone: string;
+      excluded_categories: string[];
+      anomaly_amount_yuan: number;
+      payment_safety_hint: string;
+      updated_at: string;
+    }>("/elder-mode/config");
+  },
+
+  updateElderModeConfig(body: {
+    store_phone?: string;
+    excluded_categories?: string[];
+    anomaly_amount_yuan?: number;
+  }) {
+    return adminRequest<{
+      store_id: string;
+      store_phone: string;
+      excluded_categories: string[];
+      anomaly_amount_yuan: number;
+      payment_safety_hint: string;
+      updated_at: string;
+    }>("/elder-mode/config", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  },
+
+  getElderModePins() {
+    return adminRequest<{
+      store_id: string;
+      pins: {
+        product_id: string;
+        sort_order: number;
+        label: string | null;
+        product_name: string;
+        category: string | null;
+        unit_price: number | null;
+      }[];
+    }>("/elder-mode/pins");
+  },
+
+  updateElderModePins(productIds: string[]) {
+    return adminRequest<{
+      store_id: string;
+      pins: {
+        product_id: string;
+        sort_order: number;
+        label: string | null;
+        product_name: string;
+        category: string | null;
+        unit_price: number | null;
+      }[];
+    }>("/elder-mode/pins", {
+      method: "PUT",
+      body: JSON.stringify({ product_ids: productIds }),
+    });
+  },
+
+  listElderAssistRequests() {
+    return adminRequest<{
+      requests: import("../types/api.js").ElderAssistRequest[];
+    }>("/elder-mode/assist-requests");
+  },
+
+  ackElderAssistRequest(requestId: string) {
+    return adminRequest<{ request: import("../types/api.js").ElderAssistRequest }>(
+      `/elder-mode/assist-requests/${encodeURIComponent(requestId)}/ack`,
+      { method: "POST" }
+    );
+  },
+
+  resolveElderAssistRequest(requestId: string) {
+    return adminRequest<{ request: import("../types/api.js").ElderAssistRequest }>(
+      `/elder-mode/assist-requests/${encodeURIComponent(requestId)}/resolve`,
+      { method: "POST" }
     );
   },
 };

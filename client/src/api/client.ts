@@ -190,6 +190,267 @@ export const api = {
     });
   },
 
+  getDeliveryConfig() {
+    return request<import("../types/api.js").DeliveryConfig>("/orders/config");
+  },
+
+  checkoutDelivery(input: {
+    user_id: string;
+    contact_name: string;
+    contact_phone: string;
+    delivery_address: string;
+    delivery_slot: string;
+    save_profile?: boolean;
+    limit?: number;
+  }) {
+    return request<import("../types/api.js").CheckoutResult>("/orders/checkout", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  getLatestDeliveryOrder(userId: string) {
+    return request<{ order: import("../types/api.js").DeliveryOrder | null }>(
+      `/orders/latest?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  getLatestClosingNote(userId: string) {
+    return request<{ record: import("../types/api.js").PersistedClosingNoteRecord | null }>(
+      `/orders/closing-note/latest?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  listMemberOrders(userId: string, limit = 20) {
+    return request<{ orders: import("../types/api.js").MemberOrderSummary[] }>(
+      `/orders/history?user_id=${encodeURIComponent(userId)}&limit=${limit}`
+    );
+  },
+
+  getFrequentProducts(userId: string) {
+    return request<import("../types/api.js").FrequentProductsResponse>(
+      `/members/${encodeURIComponent(userId)}/frequent-products`
+    );
+  },
+
+  getElderModeConfig() {
+    return request<import("../types/api.js").ElderModeConfigResponse>("/elder-mode/config");
+  },
+
+  createElderAssistRequest(input: {
+    user_id: string;
+    source: import("../types/api.js").ElderAssistSource;
+    note?: string;
+  }) {
+    return request<{ request: import("../types/api.js").ElderAssistRequest }>(
+      "/elder-mode/assist-request",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  checkElderOrderAnomaly(input: {
+    user_id: string;
+    payable: number;
+    product_ids: string[];
+  }) {
+    return request<import("../types/api.js").ElderOrderAnomalyResult>(
+      "/elder-mode/anomaly-check",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  notifyElderFamily(input: {
+    user_id: string;
+    product_names: string[];
+    source: "assistant" | "checkout" | "anomaly";
+    order_id?: string;
+    amount?: number;
+  }) {
+    return request<{ notified: number }>("/elder-mode/family-notify", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  listFamilyEldersForPolicy(caregiverUserId: string) {
+    return request<{ elders: import("../types/api.js").ElderFamilyPolicyMember[] }>(
+      `/elder-mode/family-elders?caregiver_user_id=${encodeURIComponent(caregiverUserId)}`
+    );
+  },
+
+  getElderPurchasePolicy(input: {
+    elder_user_id: string;
+    caregiver_user_id?: string;
+  }) {
+    const params = new URLSearchParams({ elder_user_id: input.elder_user_id });
+    if (input.caregiver_user_id) {
+      params.set("caregiver_user_id", input.caregiver_user_id);
+    }
+    return request<{
+      policy: import("../types/api.js").CaregiverPurchasePolicy | null;
+      merged: import("../types/api.js").CaregiverPurchasePolicy | null;
+    }>(`/elder-mode/purchase-policy?${params.toString()}`);
+  },
+
+  updateElderPurchasePolicy(input: {
+    caregiver_user_id: string;
+    elder_user_id: string;
+    blocked_categories?: string[];
+    blocked_product_ids?: string[];
+    notify_on_ai_order?: boolean;
+  }) {
+    return request<{ policy: import("../types/api.js").CaregiverPurchasePolicy }>(
+      "/elder-mode/purchase-policy",
+      {
+        method: "PUT",
+        body: JSON.stringify(input),
+      }
+    );
+  },
+
+  getDeliveryOrderDetail(userId: string, orderId: string) {
+    return request<{ order: import("../types/api.js").DeliveryOrder }>(
+      `/orders/${encodeURIComponent(orderId)}?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  getPosOrderDetail(userId: string, purchaseId: string) {
+    return request<{ order: import("../types/api.js").MemberPosOrderDetail }>(
+      `/orders/pos/${encodeURIComponent(purchaseId)}?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  getStorePlan(userId: string) {
+    return request<import("../types/api.js").StorePlanStatus>(
+      `/shopping-list/store-plan?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  saveStorePlan(userId: string, productIds: string[]) {
+    return request<{ user_id: string; store_plan_product_ids: string[] }>(
+      "/shopping-list/store-plan",
+      {
+        method: "PUT",
+        body: JSON.stringify({ user_id: userId, product_ids: productIds }),
+      }
+    );
+  },
+
+  getStorePlanDevSimEnabled() {
+    return request<{ enabled: boolean }>("/shopping-list/store-plan/dev-sim");
+  },
+
+  simulateStorePosCheckout(userId: string) {
+    return request<import("../types/api.js").PosTransactionResult>(
+      "/shopping-list/store-plan/simulate-pos",
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId }),
+      }
+    );
+  },
+
+  getCashRewardStatus(userId: string) {
+    return request<import("../types/api.js").CashRewardStatus>(
+      `/cash-rewards/status?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  cashRewardCheckin(userId: string) {
+    return request<import("../types/api.js").CashCheckinResult>(
+      "/cash-rewards/checkin",
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId }),
+      }
+    );
+  },
+
+  claimCashRewardTask(userId: string, taskId: string) {
+    return request<import("../types/api.js").CashTaskClaimResult>(
+      `/cash-rewards/tasks/${encodeURIComponent(taskId)}/claim`,
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId }),
+      }
+    );
+  },
+
+  withdrawCashReward(userId: string) {
+    return request<import("../types/api.js").CashWithdrawResult>(
+      "/cash-rewards/withdraw",
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId }),
+      }
+    );
+  },
+
+  shareHelpCashReward(userId: string, shareRef: string) {
+    return request<import("../types/api.js").CashShareHelpResult>(
+      "/cash-rewards/share/help",
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId, share_ref: shareRef }),
+      }
+    );
+  },
+
+  getCareSavingsOverview(userId: string) {
+    return request<import("../types/api.js").CareSavingsOverview>(
+      `/care-savings/overview?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  getCareLoopOverview(userId: string) {
+    return request<import("../types/api.js").CareLoopOverview>(
+      `/care-savings/loop-overview?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  createCareGoal(input: {
+    user_id: string;
+    template_id: string;
+    beneficiary_label?: string;
+    retroactive_source_type?: "delivery_order" | "pos_purchase";
+    retroactive_source_ref?: string;
+  }) {
+    return request<import("../types/api.js").CreateCareGoalResult>("/care-savings/goals", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  cancelCareGoal(userId: string, goalId: string) {
+    return request<{ ok: boolean }>(`/care-savings/goals/${encodeURIComponent(goalId)}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId }),
+    });
+  },
+
+  redeemCareGoal(userId: string, goalId: string) {
+    return request<import("../types/api.js").RedeemCareGoalResult>(
+      `/care-savings/goals/${encodeURIComponent(goalId)}/redeem`,
+      {
+        method: "POST",
+        body: JSON.stringify({ user_id: userId }),
+      }
+    );
+  },
+
+  getPosPostPurchase() {
+    return request<{
+      purchase: import("../types/api.js").PosPurchase | null;
+      post_purchase: import("../types/api.js").PurchaseCompleteResult | null;
+    }>("/members/pos/post-purchase");
+  },
+
   getRecommendations(limit = 4, userId?: string, options?: { health_boost?: boolean }) {
     const params = new URLSearchParams({ limit: String(limit) });
     if (userId?.trim()) {
@@ -664,10 +925,14 @@ export const api = {
     );
   },
 
-  getPlazaUserBadges(userId: string) {
+  getPlazaUserBadges(userId: string, scope: "all" | "care" | "plaza" = "all") {
     return request<{ badges: import("../types/api.js").MemberBadge[] }>(
-      `/plaza/users/${userId}/badges`
+      `/plaza/users/${userId}/badges?scope=${scope}`
     );
+  },
+
+  getActiveBadgeLabel(userId: string) {
+    return request<{ label: string | null }>(`/plaza/users/${userId}/active-badge`);
   },
 
   getPlazaUserCoupons(userId: string) {
@@ -833,6 +1098,12 @@ export const api = {
   getLatestFoodReminders(userId: string) {
     return request<import("../types/api.js").FoodReminderBatch>(
       `/food-reminders/latest?user_id=${encodeURIComponent(userId)}`
+    );
+  },
+
+  getReplenishReminders(userId: string) {
+    return request<{ reminders: import("../types/api.js").FoodReminder[] }>(
+      `/food-reminders/replenish?user_id=${encodeURIComponent(userId)}`
     );
   },
 

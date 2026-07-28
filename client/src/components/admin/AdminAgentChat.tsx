@@ -49,6 +49,7 @@ export default function AdminAgentChat({
   const location = useLocation();
   const activeEntryPage = entryPage ?? location.pathname;
   const [agents, setAgents] = useState<AdminAgentDefinition[]>([]);
+  const [llmProviderLabel, setLlmProviderLabel] = useState<string | null>(null);
   const [messages, setMessages] = useState<AdminAgentChatMessage[]>(loadStoredMessages);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -60,7 +61,10 @@ export default function AdminAgentChat({
   const panelSeedHandledRef = useRef(0);
 
   useEffect(() => {
-    void adminApi.getAgentTeam().then((data) => setAgents(data.agents));
+    void adminApi.getAgentTeam().then((data) => {
+      setAgents(data.agents);
+      setLlmProviderLabel(data.llm_configured ? data.llm_provider_label : null);
+    });
   }, []);
 
   useEffect(() => {
@@ -113,6 +117,8 @@ export default function AdminAgentChat({
             agent_label: reply.agent_label,
             agent_emoji: reply.agent_emoji,
             quick_actions: reply.quick_actions,
+            llm_used: reply.llm_used,
+            llm_provider_label: reply.llm_provider_label,
           },
         ]);
       } catch (err) {
@@ -183,6 +189,12 @@ export default function AdminAgentChat({
           <h2 className="text-lg font-semibold text-gray-900">店长 AI 团队</h2>
           <p className="mt-1 text-sm text-gray-600">
             6 位 AI 专员协助运营、客诉、商品菜谱、会员与广场管理。数据来自当前试点店后台。
+            {llmProviderLabel && (
+              <span className="mt-1 block text-emerald-700">
+                已接入 {llmProviderLabel}
+                {llmProviderLabel.includes("DeepSeek") ? " · 真实大模型回复" : ""}
+              </span>
+            )}
             {pageLabel && (
               <span className="mt-1 block text-emerald-700">
                 当前页面「{pageLabel}」已接入上下文，可直接问本页相关问题。
@@ -270,6 +282,11 @@ export default function AdminAgentChat({
                 {message.role === "assistant" && message.agent_emoji && (
                   <span className="mb-1 block text-xs font-medium text-emerald-700">
                     {message.agent_emoji} {message.agent_label}
+                    {message.llm_used && message.llm_provider_label && (
+                      <span className="ml-1 font-normal text-gray-500">
+                        · {message.llm_provider_label}
+                      </span>
+                    )}
                   </span>
                 )}
                 {message.content}

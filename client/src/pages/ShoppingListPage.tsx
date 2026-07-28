@@ -24,7 +24,7 @@ import { formatPriceYuan, sumShoppingListItems } from "../utils/price";
 export default function ShoppingListPage() {
   const navigate = useNavigate();
   const { user, familySize } = useUser();
-  const { seedProducts, purchaseCompletedAt } = useSelectedProducts();
+  const { purchaseCompletedAt } = useSelectedProducts();
   const [searchParams] = useSearchParams();
   const viewingUserId = searchParams.get("for");
   const viewingName = searchParams.get("name");
@@ -185,15 +185,23 @@ export default function ShoppingListPage() {
     return isCareView ? `${base} · 只读` : base;
   }, [loading, list, effectiveFamilySize, listTotal, isCareView, isPostPurchase]);
 
-  const handleGoShopping = () => {
-    if (!list) {
+  const handleGoShopping = async () => {
+    if (!list || !user?.user_id) {
       return;
     }
     const productIds = list.groups.flatMap((group) =>
       group.items.map((item) => item.product_id)
     );
-    seedProducts(productIds);
-    navigate("/");
+    trackEvent("shopping_list_to_store", {
+      product_count: productIds.length,
+      product_ids: productIds,
+    });
+    try {
+      await api.saveStorePlan(user.user_id, productIds);
+      navigate("/store-plan");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存到店清单失败");
+    }
   };
 
   if (isCareView && careLoading) {
@@ -355,16 +363,16 @@ export default function ShoppingListPage() {
 
       {!isCareView && !loading && !error && list && (
         <MpFooterBar>
-          <MpButton block onClick={handleGoShopping}>
-            {isPostPurchase ? "补购缺的食材" : "按清单去选购"}
+          <MpButton block onClick={() => void handleGoShopping()}>
+            {isPostPurchase ? "补购缺的食材" : "按清单去店里买"}
           </MpButton>
           {isPostPurchase ? (
             <Link to="/recommendations" className="mp-btn-default mp-btn-block mt-2">
               返回拿手菜推荐
             </Link>
           ) : (
-            <Link to="/cart" className="mp-btn-default mp-btn-block mt-2">
-              查看购物车
+            <Link to="/store-plan" className="mp-btn-default mp-btn-block mt-2">
+              查看到店清单
             </Link>
           )}
         </MpFooterBar>

@@ -1,7 +1,5 @@
 import { Link } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
-import { api } from "../../api/client";
-import { useUser } from "../../context/UserContext";
+import type { CareLoopOverview } from "../../types/api";
 
 type HomeIconItem = {
   label: string;
@@ -32,33 +30,23 @@ function handleScrollClick(event: React.MouseEvent, targetId: string) {
   }
 }
 
-export default function HomeQuickIcons({ hasPostPurchase = false }: { hasPostPurchase?: boolean }) {
-  const { user } = useUser();
-  const [checkinLabel, setCheckinLabel] = useState("签到现金");
+function resolveCheckinLabel(overview: CareLoopOverview | null): string {
+  if (overview?.enabled && overview.ui_skin === "care_loop") {
+    return overview.copy.hub_checkin_cta;
+  }
+  return "签到现金";
+}
 
-  useEffect(() => {
-    if (!user?.user_id) {
-      setCheckinLabel("签到现金");
-      return;
-    }
-    void api
-      .getCareLoopOverview(user.user_id)
-      .then((overview) => {
-        const useCareLoop =
-          overview.enabled && overview.ui_skin === "care_loop";
-        setCheckinLabel(
-          useCareLoop ? overview.copy.hub_checkin_cta : "签到现金"
-        );
-      })
-      .catch(() => setCheckinLabel("签到现金"));
-  }, [user?.user_id]);
-
-  const icons = useMemo(
-    () =>
-      BASE_ICONS.map((item, index) =>
-        index === 0 ? { ...item, label: checkinLabel } : item
-      ),
-    [checkinLabel]
+export default function HomeQuickIcons({
+  hasPostPurchase = false,
+  careLoopOverview = null,
+}: {
+  hasPostPurchase?: boolean;
+  careLoopOverview?: CareLoopOverview | null;
+}) {
+  const checkinLabel = resolveCheckinLabel(careLoopOverview);
+  const icons = BASE_ICONS.map((item, index) =>
+    index === 0 ? { ...item, label: checkinLabel } : item
   );
 
   return (

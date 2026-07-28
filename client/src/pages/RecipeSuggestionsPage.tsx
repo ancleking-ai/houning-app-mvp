@@ -4,8 +4,10 @@ import { api } from "../api/client";
 import { LoadingState } from "../components/AsyncState";
 import { HealthPreferenceFilterBar } from "../components/HealthTagBadges";
 import MpNavBar, { MpButton, MpPage } from "../components/mp";
+import CareLoopHubCard from "../components/careLoop/CareLoopHubCard";
 import AssistantPurchaseNudge from "../components/postPurchase/AssistantPurchaseNudge";
 import FoodRemindersBanner from "../components/FoodRemindersBanner";
+import HouningClosingNoteCard from "../components/postPurchase/HouningClosingNoteCard";
 import PostPurchaseSuccessBanner from "../components/postPurchase/PostPurchaseSuccessBanner";
 import PostPurchaseAssistantBar from "../components/postPurchase/PostPurchaseAssistantBar";
 import PostPurchaseFlowHint from "../components/postPurchase/PostPurchaseFlowHint";
@@ -17,6 +19,7 @@ import StoreRecommendBanner from "../components/StoreRecommendBanner";
 import { useSelectedProducts } from "../hooks/useSelectedProducts";
 import { useSelectedRecipes } from "../hooks/useSelectedRecipes";
 import { useUser } from "../context/UserContext";
+import type { HouningClosingNote } from "../types/api";
 import { dispatchOpenAssistant } from "../utils/assistantBridge";
 import { schedulePostPurchaseAssistantPush, buildPostPurchaseAssistantNotify } from "../utils/postPurchaseAssistant";
 import {
@@ -34,6 +37,13 @@ interface RecommendationsRouteState {
   justCompleted?: boolean;
   promptShare?: boolean;
   recipeId?: string | null;
+}
+
+function isSamePurchaseSession(recordPurchasedAt: string, completedAt: string): boolean {
+  const diff = Math.abs(
+    new Date(recordPurchasedAt).getTime() - new Date(completedAt).getTime()
+  );
+  return diff < 5 * 60 * 1000;
 }
 
 export default function RecipeSuggestionsPage() {
@@ -61,9 +71,41 @@ export default function RecipeSuggestionsPage() {
 
   const routeState = location.state as RecommendationsRouteState | null;
   const purchaseContext = getLastPurchaseContext();
+  const [persistedClosingNote, setPersistedClosingNote] = useState<HouningClosingNote | null>(
+    null
+  );
   const [showPurchaseSuccess] = useState(
     () => Boolean((location.state as RecommendationsRouteState | null)?.justCompleted)
   );
+
+  useEffect(() => {
+    if (purchaseContext?.houning_closing_note) {
+      setPersistedClosingNote(null);
+      return;
+    }
+    if (!user?.user_id || !purchaseCompletedAt) {
+      setPersistedClosingNote(null);
+      return;
+    }
+
+    let cancelled = false;
+    void api.getLatestClosingNote(user.user_id).then(({ record }) => {
+      if (cancelled || !record) {
+        return;
+      }
+      if (!isSamePurchaseSession(record.purchased_at, purchaseCompletedAt)) {
+        return;
+      }
+      setPersistedClosingNote(record.closing_note);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.user_id, purchaseCompletedAt, purchaseContext?.houning_closing_note]);
+
+  const closingNoteBody =
+    purchaseContext?.houning_closing_note?.full_text ?? persistedClosingNote?.full_text ?? null;
 
   const refreshFromApi = useCallback(async () => {
     const ctx = getLastPurchaseContext();
@@ -285,9 +327,22 @@ export default function RecipeSuggestionsPage() {
         />
       )}
 
+      {closingNoteBody && (
+        <HouningClosingNoteCard body={closingNoteBody} className="mx-3 mb-4" />
+      )}
+
       <FoodRemindersBanner batch={foodReminderBatch} />
 
       <FamilyProfileNudgeBanner variant="postPurchase" />
+
+      {(purchaseContext?.care_savings ||
+        (user?.user_id && (purchaseCompletedAt || purchaseContext))) && (
+        <CareLoopHubCard
+          purchaseCredit={purchaseContext?.care_savings ?? null}
+          sourceRef={purchaseContext?.source_ref}
+          sourceType={purchaseContext?.source_type}
+        />
+      )}
 
       {purchaseCompletedAt && (
         <PostPurchaseAssistantBar

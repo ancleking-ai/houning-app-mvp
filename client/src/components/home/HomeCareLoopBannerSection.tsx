@@ -1,33 +1,21 @@
-import { useEffect, useState } from "react";
-import { api } from "../../api/client";
-import { useUser } from "../../context/UserContext";
 import type { CareLoopOverview } from "../../types/api";
 import HomeCareLoopBanner from "./HomeCareLoopBanner";
 import HomeCashCheckInBanner from "./HomeCashCheckInBanner";
 import HomeCareJarBanner from "./HomeCareJarBanner";
 
+interface HomeCareLoopBannerSectionProps {
+  overview: CareLoopOverview | null;
+  loaded: boolean;
+}
+
 /**
  * Renders merged CareLoop banner or legacy dual banners per Admin config.
  */
-export default function HomeCareLoopBannerSection() {
-  const { user } = useUser();
-  const [overview, setOverview] = useState<CareLoopOverview | null>(null);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    if (!user?.user_id) {
-      setOverview(null);
-      setLoaded(false);
-      return;
-    }
-    void api
-      .getCareLoopOverview(user.user_id)
-      .then(setOverview)
-      .catch(() => setOverview(null))
-      .finally(() => setLoaded(true));
-  }, [user?.user_id]);
-
-  if (!user?.user_id || !loaded) {
+export default function HomeCareLoopBannerSection({
+  overview,
+  loaded,
+}: HomeCareLoopBannerSectionProps) {
+  if (!loaded) {
     return null;
   }
 

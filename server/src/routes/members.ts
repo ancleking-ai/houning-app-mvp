@@ -1,11 +1,13 @@
 import { Router } from "express";
-import { requireAuth } from "../middleware/auth.js";
+import { assertUserAccess, requireAuth } from "../middleware/auth.js";
 import {
   bindPosMember,
   getPosMode,
   listMockMembersForPilotStore,
   listPosPurchases,
 } from "../services/posMember.js";
+import { getLatestPosPostPurchase } from "../services/posTransactions.js";
+import { listFrequentProductsForUser } from "../services/frequentProducts.js";
 import { getUserById } from "../services/users.js";
 
 const router = Router();
@@ -88,6 +90,29 @@ router.get("/pos/purchases", requireAuth, (req, res) => {
     pos_synced_at: user.pos_synced_at,
     purchases,
   });
+});
+
+router.get("/pos/post-purchase", requireAuth, (req, res) => {
+  const result = getLatestPosPostPurchase(req.authUserId!);
+  res.json(result);
+});
+
+router.get("/:userId/frequent-products", (req, res) => {
+  const userId = req.params.userId?.trim();
+  if (!userId) {
+    res.status(400).json({ error: "user_id 不能为空" });
+    return;
+  }
+  if (!getUserById(userId)) {
+    res.status(404).json({ error: `用户 ${userId} 不存在` });
+    return;
+  }
+  if (!assertUserAccess(req, res, userId)) {
+    return;
+  }
+
+  const result = listFrequentProductsForUser(userId);
+  res.json(result);
 });
 
 export default router;

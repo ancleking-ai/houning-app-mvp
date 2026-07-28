@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { requirePosAuth, getPosCashierToken } from "../middleware/posAuth.js";
 import { getPosMode } from "../services/posMember.js";
+import {
+  ingestPosTransaction,
+  lookupPosTransactionMember,
+} from "../services/posTransactions.js";
 import { redeemMemberCoupon } from "../services/posCouponRedeem.js";
 import {
   lookupComplaintCode,
@@ -90,6 +94,56 @@ router.post("/complaints/redeem", requirePosAuth, (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : "核销失败" });
   }
+});
+
+router.post("/transactions", requirePosAuth, async (req, res) => {
+  const {
+    phone,
+    member_card_no,
+    pos_member_id,
+    user_id,
+    product_ids,
+    receipt_no,
+    store_id,
+    limit,
+  } = req.body ?? {};
+
+  if (!Array.isArray(product_ids)) {
+    res.status(400).json({ error: "product_ids 必须是字符串数组" });
+    return;
+  }
+
+  try {
+    const result = await ingestPosTransaction({
+      phone: typeof phone === "string" ? phone : undefined,
+      member_card_no: typeof member_card_no === "string" ? member_card_no : undefined,
+      pos_member_id: typeof pos_member_id === "string" ? pos_member_id : undefined,
+      user_id: typeof user_id === "string" ? user_id : undefined,
+      product_ids,
+      receipt_no: typeof receipt_no === "string" ? receipt_no : undefined,
+      store_id: typeof store_id === "string" ? store_id : undefined,
+      limit: limit != null ? Number(limit) : undefined,
+    });
+    res.status(201).json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "小票回传失败",
+    });
+  }
+});
+
+router.get("/transactions/lookup", requirePosAuth, (req, res) => {
+  const phone = typeof req.query.phone === "string" ? req.query.phone : undefined;
+  const member_card_no =
+    typeof req.query.member_card_no === "string" ? req.query.member_card_no : undefined;
+  const user_id = typeof req.query.user_id === "string" ? req.query.user_id : undefined;
+
+  if (!phone && !member_card_no && !user_id) {
+    res.status(400).json({ error: "请提供 phone、member_card_no 或 user_id" });
+    return;
+  }
+
+  res.json(lookupPosTransactionMember({ phone, member_card_no, user_id }));
 });
 
 export default router;

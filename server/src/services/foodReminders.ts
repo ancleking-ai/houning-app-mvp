@@ -14,7 +14,8 @@ export type FoodReminderKind =
   | "storage_tip"
   | "consume_by"
   | "use_by"
-  | "near_expiry";
+  | "near_expiry"
+  | "replenish";
 
 export type FoodReminderStatus = "pending" | "sent" | "cancelled";
 
@@ -237,6 +238,25 @@ export function createFoodRemindersForPurchase(
           status: "pending",
         })
       );
+
+      // 补货提醒：预计吃完日前 1 天，温和询问是否下单
+      created.push(
+        insertReminder({
+          user_id: userId,
+          product_id: product.product_id,
+          product_name: product.product_name,
+          purchase_batch_id,
+          purchased_at: purchasedAt,
+          reminder_kind: "replenish",
+          storage_zone: profile.storage_zone,
+          storage_label: profile.storage_label,
+          target_at: consumeByDate,
+          notify_at: notifyAt,
+          title: `「${product.product_name}」大概快吃完了`,
+          body: `您上次买的「${product.product_name}」还有大约 1–3 天该吃完了，要现在下单吗？这只是提醒，不买也可以。`,
+          status: "pending",
+        })
+      );
     }
 
     const useByLeadDays = profile.dairy || profile.is_near_expiry_deal ? 1 : 2;
@@ -370,4 +390,23 @@ export function getLatestFoodReminderBatch(userId: string): {
     purchased_at: row.purchased_at,
     reminders: listFoodReminders(userId, { batchId: row.purchase_batch_id }),
   };
+}
+
+/** 长辈首页：已到通知时间的补货提醒 */
+export function listDueReplenishReminders(userId: string, limit = 3): FoodReminder[] {
+  processDueFoodReminders();
+  const now = nowIso();
+  return (
+    getDb()
+      .prepare(
+        `SELECT * FROM food_reminders
+         WHERE user_id = ?
+           AND reminder_kind = 'replenish'
+           AND status IN ('pending', 'sent')
+           AND notify_at <= ?
+         ORDER BY datetime(notify_at) DESC
+         LIMIT ?`
+      )
+      .all(userId, now, Math.min(Math.max(limit, 1), 10)) as Record<string, unknown>[]
+  ).map(mapRow);
 }

@@ -4,12 +4,14 @@ interface SettingsProfileHeaderProps {
   user: User;
   isWechatLoggedIn: boolean;
   familySize: number;
+  activeBadgeLabel?: string | null;
 }
 
 export default function SettingsProfileHeader({
   user,
   isWechatLoggedIn,
   familySize,
+  activeBadgeLabel,
 }: SettingsProfileHeaderProps) {
   const displayName = isWechatLoggedIn
     ? (user.wechat_nickname ?? "微信会员")
@@ -42,6 +44,9 @@ export default function SettingsProfileHeader({
           <p className="pdd-profile-desc">
             {memberInfo} · {familySize} 人用餐
           </p>
+          {activeBadgeLabel && (
+            <span className="pdd-profile-badge mt-1 inline-block">{activeBadgeLabel}</span>
+          )}
           {points && <span className="pdd-profile-badge">{points}</span>}
         </div>
       </div>

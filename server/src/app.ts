@@ -27,6 +27,10 @@ import promotionsRouter from "./routes/promotions.js";
 import foodRemindersRouter from "./routes/foodReminders.js";
 import groupBuysRouter from "./routes/groupBuys.js";
 import priceWatchesRouter from "./routes/priceWatches.js";
+import ordersRouter from "./routes/orders.js";
+import cashRewardsRouter from "./routes/cashRewards.js";
+import careSavingsRouter from "./routes/careSavings.js";
+import elderModeRouter from "./routes/elderMode.js";
 import { optionalAuth } from "./middleware/auth.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -98,6 +102,7 @@ export function createApp(options?: { staticDir?: string | null }) {
   api.use("/products", productsRouter);
   api.use("/users", usersRouter);
   api.use("/shopping-list", shoppingListRouter);
+  api.use("/orders", ordersRouter);
   api.use("/households", householdsRouter);
   api.use("/inventory", inventoryRouter);
   api.use("/notifications", notificationsRouter);
@@ -107,6 +112,9 @@ export function createApp(options?: { staticDir?: string | null }) {
   api.use("/group-buys", groupBuysRouter);
   api.use("/food-reminders", foodRemindersRouter);
   api.use("/promotions", promotionsRouter);
+  api.use("/cash-rewards", cashRewardsRouter);
+  api.use("/care-savings", careSavingsRouter);
+  api.use("/elder-mode", elderModeRouter);
   app.use("/api/v1", api);
 
   const staticDir =

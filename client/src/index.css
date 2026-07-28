@@ -12,7 +12,10 @@
   }
 
   html[data-layout="elder"] {
-    @apply text-xl text-black bg-white;
+    @apply text-lg text-[#111111] bg-white;
+    --elder-tabbar-h: 4rem;
+    --elder-helpdock-h: 6.75rem;
+    --elder-safe-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   body {
@@ -1330,41 +1333,56 @@
     padding-bottom: calc(3.125rem + env(safe-area-inset-bottom, 0px));
   }
 
-  html[data-layout="elder"] .pb-safe-nav {
-    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
-  }
-
   .pb-safe-nav-action {
     padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  html[data-layout="elder"] .pb-safe-nav-action {
-    padding-bottom: calc(9rem + env(safe-area-inset-bottom, 0px));
   }
 
   .pb-safe-nav-footer {
     padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
   }
 
-  html[data-layout="elder"] .pb-safe-nav-footer {
-    padding-bottom: calc(10.5rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  /* 无底部 Tab、仅固定操作栏（如菜谱详情） */
   .pb-safe-nav-footer-dock {
     padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  html[data-layout="elder"] .pb-safe-nav-footer-dock {
-    padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
   }
 
   .pb-safe-nav-footer-dock-double {
     padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
   }
 
+  html[data-layout="elder"] .pb-safe-nav {
+    padding-bottom: calc(
+      var(--elder-tabbar-h) + var(--elder-helpdock-h) + var(--elder-safe-bottom)
+    );
+  }
+
+  html[data-layout="elder"] .pb-safe-nav-action {
+    padding-bottom: calc(
+      5rem + var(--elder-tabbar-h) + var(--elder-helpdock-h) + var(--elder-safe-bottom)
+    );
+  }
+
+  html[data-layout="elder"] .pb-safe-nav-footer {
+    padding-bottom: calc(
+      8.5rem + var(--elder-tabbar-h) + var(--elder-helpdock-h) + var(--elder-safe-bottom)
+    );
+  }
+
+  html[data-layout="elder"] .pb-safe-nav-footer-dock {
+    padding-bottom: calc(
+      6.5rem + var(--elder-tabbar-h) + var(--elder-helpdock-h) + var(--elder-safe-bottom)
+    );
+  }
+
   html[data-layout="elder"] .pb-safe-nav-footer-dock-double {
-    padding-bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(
+      9.5rem + var(--elder-tabbar-h) + var(--elder-helpdock-h) + var(--elder-safe-bottom)
+    );
+  }
+
+  html[data-layout="elder"] .pb-safe-elder-home {
+    padding-bottom: calc(
+      7.5rem + var(--elder-tabbar-h) + var(--elder-helpdock-h) + var(--elder-safe-bottom)
+    );
   }
 }
 
@@ -1388,6 +1406,132 @@
 
   html[data-layout="elder"] .mp-tab-item {
     @apply min-h-[60px];
+  }
+
+  html[data-layout="elder"] .mp-page {
+    @apply bg-white;
+  }
+
+  html[data-layout="elder"] .mp-panel-title {
+    @apply text-lg font-semibold text-[#111111];
+  }
+
+  html[data-layout="elder"] .mp-cell-desc {
+    @apply text-base text-[#333333];
+  }
+
+  html[data-layout="elder"] .mp-navbar-inner p {
+    @apply text-base text-[#333333];
+  }
+
+  html[data-layout="elder"] .mp-tabbar {
+    z-index: 48;
+  }
+
+  .elder-btn-primary {
+    @apply min-h-[52px] bg-emerald-600 text-white active:bg-emerald-700;
+  }
+
+  .elder-btn-secondary {
+    @apply min-h-[52px] border-2 border-[#E5E5E5] bg-white active:bg-gray-50;
+  }
+
+  .elder-help-dock {
+    @apply fixed left-0 right-0 z-[49] mx-auto max-w-lg border-t border-[#E5E5E5] bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.06)];
+    bottom: calc(var(--elder-tabbar-h) + var(--elder-safe-bottom));
+  }
+
+  .elder-help-dock-hint {
+    @apply px-4 py-2 text-center text-base font-medium text-[#111111];
+  }
+
+  .elder-help-dock-error {
+    @apply px-4 pb-1 text-center text-base text-[#B45309];
+  }
+
+  .elder-help-dock-actions {
+    @apply grid grid-cols-2 gap-2 px-3 pb-3;
+  }
+
+  .elder-help-dock-btn {
+    @apply flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-[#E5E5E5] bg-[#F7F7F7] px-2 text-base font-medium text-[#111111] active:bg-gray-100;
+  }
+
+  .elder-help-dock-btn-icon {
+    @apply text-xl leading-none;
+  }
+
+  .elder-home-header {
+    @apply mx-3 mt-3 flex flex-wrap items-center gap-2;
+  }
+
+  .elder-home-mode-tag {
+    @apply rounded-full bg-emerald-100 px-3 py-1 text-base font-medium text-emerald-800;
+  }
+
+  .elder-home-safety {
+    @apply mx-3 mt-3 rounded-lg bg-[#FFF8E6] px-3 py-2 text-base leading-snug text-[#7C4A00];
+  }
+
+  .elder-frequent-row {
+    @apply flex items-center gap-3 border-b border-[#E5E5E5] bg-white px-3 py-3 last:border-b-0;
+  }
+
+  .elder-frequent-row-media {
+    @apply flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#F7F7F7];
+  }
+
+  .elder-frequent-add-btn {
+    @apply shrink-0 rounded-xl border-2 border-emerald-600 bg-emerald-50 px-3 py-2 text-base font-medium text-emerald-800 active:bg-emerald-100;
+  }
+
+  .elder-frequent-add-btn-selected {
+    @apply border-[#E5E5E5] bg-[#F7F7F7] text-[#333333];
+  }
+
+  .elder-home-footer {
+    @apply fixed left-0 right-0 z-[48] mx-auto max-w-lg border-t border-[#E5E5E5] bg-white px-3 py-3;
+    bottom: calc(var(--elder-tabbar-h) + var(--elder-helpdock-h) + var(--elder-safe-bottom));
+  }
+
+  .elder-home-voice-btn {
+    @apply mb-2 flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 border-[#E5E5E5] bg-[#F7F7F7] text-base font-medium text-[#111111] active:bg-gray-100;
+  }
+
+  .elder-order-progress {
+    @apply flex items-center justify-between gap-1;
+  }
+
+  .elder-order-progress-step {
+    @apply flex min-w-0 flex-1 flex-col items-center gap-1 text-[#666666];
+  }
+
+  .elder-order-progress-step-done {
+    @apply text-emerald-700;
+  }
+
+  .elder-order-progress-step-current {
+    @apply text-emerald-800;
+  }
+
+  .elder-order-progress-step-current .elder-order-progress-label {
+    @apply text-xl font-bold;
+  }
+
+  .elder-order-progress-icon {
+    @apply flex h-12 w-12 items-center justify-center rounded-full border-2 border-current bg-emerald-50 text-xl;
+  }
+
+  .elder-order-progress-label {
+    @apply text-base font-medium;
+  }
+
+  .elder-order-progress-line {
+    @apply mb-6 h-1 w-6 shrink-0 rounded bg-[#E5E5E5];
+  }
+
+  .elder-order-progress-line-done {
+    @apply bg-emerald-500;
   }
 
   /* 小宁助手 */

@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { getDb } from "../db/connection.js";
 import { issueLeaderboardCoupon } from "./plazaCoupons.js";
+import {
+  getActiveCareBadgeLabel,
+  getCareBadgeLabel,
+  listCareUserBadges,
+  type CareBadgeType,
+} from "./careBadges.js";
 
 export const BADGE_META = {
   chef: { label: "厨神", period: "week" as const, couponDiscount: [8, 5, 3] },
@@ -9,6 +15,30 @@ export const BADGE_META = {
 } as const;
 
 export type BadgeType = keyof typeof BADGE_META;
+export type MemberBadgeType = BadgeType | CareBadgeType;
+
+export interface MemberBadge {
+  badge_id: string;
+  user_id: string;
+  badge_type: MemberBadgeType;
+  badge_label: string;
+  period_key: string;
+  rank: number;
+  is_active: boolean;
+  expires_at: string;
+  created_at: string;
+}
+
+function resolveBadgeLabel(badgeType: string): string {
+  if (badgeType in BADGE_META) {
+    return BADGE_META[badgeType as BadgeType].label;
+  }
+  const careLabel = getCareBadgeLabel(badgeType);
+  if (careLabel) {
+    return careLabel;
+  }
+  return badgeType;
+}
 
 export interface LeaderboardEntry {
   user_id: string;
@@ -16,18 +46,6 @@ export interface LeaderboardEntry {
   score: number;
   rank: number;
   badge_label: string | null;
-}
-
-export interface MemberBadge {
-  badge_id: string;
-  user_id: string;
-  badge_type: BadgeType;
-  badge_label: string;
-  period_key: string;
-  rank: number;
-  is_active: boolean;
-  expires_at: string;
-  created_at: string;
 }
 
 function nowIso(): string {
@@ -81,10 +99,16 @@ function userDisplayName(row: {
 }
 
 export function getActiveBadgeLabel(userId: string): string | null {
+  const careLabel = getActiveCareBadgeLabel(userId);
+  if (careLabel) {
+    return careLabel;
+  }
+
   const row = getDb()
     .prepare(
       `SELECT badge_type FROM member_badges
        WHERE user_id = ? AND is_active = 1 AND expires_at > ?
+         AND badge_type IN ('chef', 'frugal', 'filial')
        ORDER BY created_at DESC LIMIT 1`
     )
     .get(userId, nowIso()) as { badge_type: BadgeType } | undefined;
@@ -133,7 +157,7 @@ export function listLeaderboard(type: BadgeType, limit = 10): LeaderboardEntry[]
       )
       .all(start, end, limit) as Row[];
   } else {
-    rows = getDb()
+    const commentRows = getDb()
       .prepare(
         `SELECT p.user_id, COUNT(*) AS score, u.wechat_nickname, u.phone
          FROM post_comments c
@@ -141,11 +165,36 @@ export function listLeaderboard(type: BadgeType, limit = 10): LeaderboardEntry[]
          JOIN users u ON u.user_id = p.user_id
          WHERE p.status = 'published' AND c.quick_tag = '适合老人'
            AND c.created_at >= ? AND c.created_at < ?
-         GROUP BY p.user_id
-         ORDER BY score DESC
-         LIMIT ?`
+         GROUP BY p.user_id`
       )
-      .all(start, end, limit) as Row[];
+      .all(start, end) as Row[];
+
+    const redeemRows = getDb()
+      .prepare(
+        `SELECT g.user_id, COUNT(*) AS score, u.wechat_nickname, u.phone
+         FROM care_savings_goals g
+         JOIN users u ON u.user_id = g.user_id
+         WHERE g.status = 'redeemed' AND g.audience = 'parent'
+           AND g.redeemed_at >= ? AND g.redeemed_at < ?
+         GROUP BY g.user_id`
+      )
+      .all(start, end) as Row[];
+
+    const merged = new Map<string, Row>();
+    for (const row of commentRows) {
+      merged.set(row.user_id, { ...row });
+    }
+    for (const row of redeemRows) {
+      const existing = merged.get(row.user_id);
+      if (existing) {
+        existing.score += row.score;
+      } else {
+        merged.set(row.user_id, { ...row });
+      }
+    }
+    rows = [...merged.values()]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
   }
 
   return rows.map((row, index) => ({
@@ -157,7 +206,14 @@ export function listLeaderboard(type: BadgeType, limit = 10): LeaderboardEntry[]
   }));
 }
 
-export function listUserBadges(userId: string): MemberBadge[] {
+export function listUserBadges(
+  userId: string,
+  scope: "all" | "care" | "plaza" = "all"
+): MemberBadge[] {
+  if (scope === "care") {
+    return listCareUserBadges(userId);
+  }
+
   const rows = getDb()
     .prepare(
       `SELECT badge_id, user_id, badge_type, period_key, rank, is_active, expires_at, created_at
@@ -167,7 +223,7 @@ export function listUserBadges(userId: string): MemberBadge[] {
     .all(userId) as {
     badge_id: string;
     user_id: string;
-    badge_type: BadgeType;
+    badge_type: string;
     period_key: string;
     rank: number;
     is_active: number;
@@ -175,17 +231,26 @@ export function listUserBadges(userId: string): MemberBadge[] {
     created_at: string;
   }[];
 
-  return rows.map((row) => ({
-    badge_id: row.badge_id,
-    user_id: row.user_id,
-    badge_type: row.badge_type,
-    badge_label: BADGE_META[row.badge_type].label,
-    period_key: row.period_key,
-    rank: row.rank,
-    is_active: row.is_active === 1 && row.expires_at > nowIso(),
-    expires_at: row.expires_at,
-    created_at: row.created_at,
-  }));
+  const mapped = rows
+    .filter((row) => {
+      if (scope === "plaza") {
+        return row.badge_type in BADGE_META;
+      }
+      return true;
+    })
+    .map((row) => ({
+      badge_id: row.badge_id,
+      user_id: row.user_id,
+      badge_type: row.badge_type as MemberBadgeType,
+      badge_label: resolveBadgeLabel(row.badge_type),
+      period_key: row.period_key,
+      rank: row.rank,
+      is_active: row.is_active === 1 && row.expires_at > nowIso(),
+      expires_at: row.expires_at,
+      created_at: row.created_at,
+    }));
+
+  return mapped;
 }
 
 export function settleLeaderboard(type: BadgeType): {

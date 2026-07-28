@@ -164,6 +164,15 @@ export function getAnalyticsSummary(days = 7): AnalyticsSummary {
     "plaza_recipe_cluster_viewed",
     "meal_plan_generated",
     "meal_plan_applied_to_list",
+    "care_loop_hub_view",
+    "care_loop_hub_click_checkin",
+    "care_loop_hub_click_jar",
+    "care_checkin_jar_credit",
+    "care_pending_release",
+    "care_badge_unlock",
+    "care_jar_goal_created",
+    "care_jar_redeem",
+    "cash_checkin",
   ];
 
   const totals: Record<string, number> = {};

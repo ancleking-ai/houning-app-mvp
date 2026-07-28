@@ -67,7 +67,8 @@ import {
   listPlazaPostsForAdmin,
   restorePlazaPost,
 } from "../services/plazaPosts.js";
-import { settleLeaderboard, type BadgeType } from "../services/plazaBadges.js";
+import { settleLeaderboard, getActiveBadgeLabel, type BadgeType } from "../services/plazaBadges.js";
+import { settleCareSaverMonthly } from "../services/careBadges.js";
 import {
   getPlazaAdminStats,
   listCouponRedemptions,
@@ -99,9 +100,10 @@ import {
 import {
   ADMIN_AGENT_TEAM,
   generateAdminAgentReply,
-  getAdminAgentBriefing,
+  getAdminAgentBriefingAsync,
   getAdminPageContext,
 } from "../services/adminAgentTeam.js";
+import { getAdminAgentLlmStatus } from "../services/adminAgentLlm.js";
 import {
   listAdminAuditLogs,
   recordAdminAudit,
@@ -110,6 +112,49 @@ import {
   listRecentRedemptions,
   lookupRedeemCode,
 } from "../services/adminRedeemDesk.js";
+import {
+  ingestPosTransaction,
+  listRecentPosTransactions,
+  lookupPosTransactionMember,
+} from "../services/posTransactions.js";
+import {
+  getCashRewardAdminConfig,
+  resetCashRewardConfig,
+  updateCashRewardConfig,
+  validateCashRewardConfigPatch,
+} from "../services/cashRewardConfig.js";
+import {
+  getCareSavingsAdminConfig,
+  resetCareSavingsConfig,
+  updateCareSavingsConfig,
+  validateCareSavingsConfigPatch,
+} from "../services/careSavingsConfig.js";
+import {
+  getClosingNoteAdminConfig,
+  resetClosingNoteConfig,
+  updateClosingNoteConfig,
+  validateClosingNoteConfigPatch,
+} from "../services/closingNoteConfig.js";
+import {
+  getCareLoopAdminConfig,
+  resetCareLoopConfig,
+  updateCareLoopConfig,
+  validateCareLoopConfigPatch,
+} from "../services/careLoopConfig.js";
+import {
+  getElderModeConfig,
+  listElderFrequentPins,
+  replaceElderFrequentPins,
+  upsertElderModeConfig,
+} from "../services/elderModeConfig.js";
+import {
+  acknowledgeElderAssistRequest,
+  listPendingElderAssistRequests,
+  resolveElderAssistRequest,
+} from "../services/elderAssistRequests.js";
+import { ELDER_PILOT_STORE_ID } from "../constants/elderMode.js";
+import { getProductById } from "../services/products.js";
+import { getCareLoopStats } from "../services/careLoopStats.js";
 
 const router = Router();
 
@@ -168,6 +213,55 @@ router.get("/redeem/lookup", (req, res) => {
 router.get("/redeem/recent", (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 30, 100);
   res.json({ items: listRecentRedemptions(limit) });
+});
+
+router.get("/pos/lookup", (req, res) => {
+  const phone = typeof req.query.phone === "string" ? req.query.phone : undefined;
+  const member_card_no =
+    typeof req.query.member_card_no === "string" ? req.query.member_card_no : undefined;
+  const user_id = typeof req.query.user_id === "string" ? req.query.user_id : undefined;
+
+  if (!phone && !member_card_no && !user_id) {
+    res.status(400).json({ error: "请提供 phone、member_card_no 或 user_id" });
+    return;
+  }
+
+  res.json(lookupPosTransactionMember({ phone, member_card_no, user_id }));
+});
+
+router.post("/pos/simulate-transaction", async (req, res) => {
+  const {
+    phone,
+    member_card_no,
+    user_id,
+    product_ids,
+    receipt_no,
+  } = req.body ?? {};
+
+  if (!Array.isArray(product_ids)) {
+    res.status(400).json({ error: "product_ids 必须是字符串数组" });
+    return;
+  }
+
+  try {
+    const result = await ingestPosTransaction({
+      phone: typeof phone === "string" ? phone : undefined,
+      member_card_no: typeof member_card_no === "string" ? member_card_no : undefined,
+      user_id: typeof user_id === "string" ? user_id : undefined,
+      product_ids,
+      receipt_no: typeof receipt_no === "string" ? receipt_no : undefined,
+    });
+    res.status(201).json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "模拟小票回传失败",
+    });
+  }
+});
+
+router.get("/pos/recent-transactions", (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 20, 50);
+  res.json({ purchases: listRecentPosTransactions(limit) });
 });
 
 router.get("/dashboard", (req, res) => {
@@ -234,6 +328,267 @@ router.put("/recommendations/featured-tags", (req, res) => {
     ...getStoreRecommendContext(),
     tag_options: listFeaturedTagOptions(),
   });
+});
+
+router.get("/cash-rewards/config", (_req, res) => {
+  res.json(getCashRewardAdminConfig());
+});
+
+router.put("/cash-rewards/config", (req, res) => {
+  const body = req.body ?? {};
+  const patch: Parameters<typeof updateCashRewardConfig>[0] = {};
+
+  if (body.withdraw_threshold !== undefined) patch.withdraw_threshold = Number(body.withdraw_threshold);
+  if (body.coupon_discount !== undefined) patch.coupon_discount = Number(body.coupon_discount);
+  if (body.coupon_min_spend !== undefined) patch.coupon_min_spend = Number(body.coupon_min_spend);
+  if (body.coupon_title !== undefined) patch.coupon_title = String(body.coupon_title);
+  if (body.checkin_base_rewards !== undefined) patch.checkin_base_rewards = body.checkin_base_rewards;
+  if (body.share_boost_yuan !== undefined) patch.share_boost_yuan = Number(body.share_boost_yuan);
+  if (body.max_share_helps_per_day !== undefined) {
+    patch.max_share_helps_per_day = Number(body.max_share_helps_per_day);
+  }
+  if (body.initial_balance_min !== undefined) patch.initial_balance_min = Number(body.initial_balance_min);
+  if (body.initial_balance_max !== undefined) patch.initial_balance_max = Number(body.initial_balance_max);
+  if (body.task_rewards !== undefined) patch.task_rewards = body.task_rewards;
+
+  const validationError = validateCashRewardConfigPatch(patch);
+  if (validationError) {
+    res.status(400).json({ error: validationError });
+    return;
+  }
+
+  try {
+    const result = updateCashRewardConfig(patch);
+    audit({
+      action: "cash_reward.config_update",
+      target_type: "app_meta",
+      target_id: "cash_reward_config",
+      summary: `更新签到领现金规则（门槛 ¥${result.withdraw_threshold}）`,
+      detail: {
+        withdraw_threshold: result.withdraw_threshold,
+        coupon_discount: result.coupon_discount,
+        share_boost_yuan: result.share_boost_yuan,
+      },
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "保存失败",
+    });
+  }
+});
+
+router.post("/cash-rewards/config/reset", (_req, res) => {
+  const result = resetCashRewardConfig();
+  audit({
+    action: "cash_reward.config_reset",
+    target_type: "app_meta",
+    target_id: "cash_reward_config",
+    summary: "恢复签到领现金默认规则",
+  });
+  res.json(result);
+});
+
+router.get("/care-savings/config", (_req, res) => {
+  res.json(getCareSavingsAdminConfig());
+});
+
+router.put("/care-savings/config", (req, res) => {
+  const body = req.body ?? {};
+  const patch: Parameters<typeof updateCareSavingsConfig>[0] = {};
+
+  if (body.delivery_subtotal_cap_ratio !== undefined) {
+    patch.delivery_subtotal_cap_ratio = Number(body.delivery_subtotal_cap_ratio);
+  }
+  if (body.pos_fallback_ratio !== undefined) {
+    patch.pos_fallback_ratio = Number(body.pos_fallback_ratio);
+  }
+  if (body.pos_fallback_max_yuan !== undefined) {
+    patch.pos_fallback_max_yuan = Number(body.pos_fallback_max_yuan);
+  }
+  if (body.pos_cap_ratio !== undefined) {
+    patch.pos_cap_ratio = Number(body.pos_cap_ratio);
+  }
+  if (body.pos_cap_max_yuan !== undefined) {
+    patch.pos_cap_max_yuan = Number(body.pos_cap_max_yuan);
+  }
+  if (body.unlock_coupon_expires_days !== undefined) {
+    patch.unlock_coupon_expires_days = Number(body.unlock_coupon_expires_days);
+  }
+  if (body.templates !== undefined) {
+    patch.templates = body.templates;
+  }
+
+  const validationError = validateCareSavingsConfigPatch(patch);
+  if (validationError) {
+    res.status(400).json({ error: validationError });
+    return;
+  }
+
+  try {
+    const result = updateCareSavingsConfig(patch);
+    audit({
+      action: "care_savings.config_update",
+      target_type: "app_meta",
+      target_id: "care_savings_config",
+      summary: "更新心意罐规则与模板",
+      detail: {
+        delivery_subtotal_cap_ratio: result.delivery_subtotal_cap_ratio,
+        pos_cap_max_yuan: result.pos_cap_max_yuan,
+        enabled_templates: result.template_rows.filter((row) => row.enabled).length,
+      },
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "保存失败",
+    });
+  }
+});
+
+router.post("/care-savings/config/reset", (_req, res) => {
+  const result = resetCareSavingsConfig();
+  audit({
+    action: "care_savings.config_reset",
+    target_type: "app_meta",
+    target_id: "care_savings_config",
+    summary: "恢复心意罐默认规则",
+  });
+  res.json(result);
+});
+
+router.get("/care-loop/config", (_req, res) => {
+  res.json(getCareLoopAdminConfig());
+});
+
+router.put("/care-loop/config", (req, res) => {
+  const body = req.body ?? {};
+  const patch: Parameters<typeof updateCareLoopConfig>[0] = {};
+
+  if (body.enabled !== undefined) {
+    patch.enabled = Boolean(body.enabled);
+  }
+  if (body.ui_skin === "care_loop" || body.ui_skin === "classic_cash") {
+    patch.ui_skin = body.ui_skin;
+  }
+  if (body.jar_split_ratio !== undefined) {
+    patch.jar_split_ratio = Number(body.jar_split_ratio);
+  }
+  if (body.streak_day7_multiplier !== undefined) {
+    patch.streak_day7_multiplier = Number(body.streak_day7_multiplier);
+  }
+  if (body.show_combined_home_banner !== undefined) {
+    patch.show_combined_home_banner = Boolean(body.show_combined_home_banner);
+  }
+  if (body.copy && typeof body.copy === "object") {
+    patch.copy = {};
+    const copyKeys = [
+      "checkin_page_title",
+      "wallet_action_label",
+      "hub_title",
+      "hub_checkin_cta",
+      "hub_jar_cta",
+      "hub_goal_cta",
+    ] as const;
+    for (const key of copyKeys) {
+      if (typeof body.copy[key] === "string") {
+        patch.copy![key] = body.copy[key];
+      }
+    }
+  }
+
+  const validationError = validateCareLoopConfigPatch(patch);
+  if (validationError) {
+    res.status(400).json({ error: validationError });
+    return;
+  }
+
+  try {
+    const result = updateCareLoopConfig(patch);
+    audit({
+      action: "care_loop.config_update",
+      target_type: "app_meta",
+      target_id: "care_loop_config",
+      summary: "更新顾家情感闭环配置",
+      detail: {
+        enabled: result.enabled,
+        ui_skin: result.ui_skin,
+        jar_split_ratio: result.jar_split_ratio,
+      },
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "保存失败",
+    });
+  }
+});
+
+router.post("/care-loop/config/reset", (_req, res) => {
+  const result = resetCareLoopConfig();
+  audit({
+    action: "care_loop.config_reset",
+    target_type: "app_meta",
+    target_id: "care_loop_config",
+    summary: "恢复顾家情感闭环默认配置",
+  });
+  res.json(result);
+});
+
+router.get("/care-loop/stats", (req, res) => {
+  const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 90);
+  res.json(getCareLoopStats(days));
+});
+
+router.get("/closing-notes/config", (_req, res) => {
+  res.json(getClosingNoteAdminConfig());
+});
+
+router.put("/closing-notes/config", (req, res) => {
+  const body = req.body ?? {};
+  const patch: Parameters<typeof updateClosingNoteConfig>[0] = {};
+
+  if (body.templates !== undefined) {
+    patch.templates = body.templates;
+  }
+  if (body.llm_polish_enabled !== undefined) {
+    patch.llm_polish_enabled = body.llm_polish_enabled === true;
+  }
+
+  const validationError = validateClosingNoteConfigPatch(patch);
+  if (validationError) {
+    res.status(400).json({ error: validationError });
+    return;
+  }
+
+  try {
+    const result = updateClosingNoteConfig(patch);
+    audit({
+      action: "closing_note.config_update",
+      target_type: "app_meta",
+      target_id: "closing_note_config",
+      summary: "更新购后关怀语模板",
+      detail: {
+        enabled_themes: result.template_rows.filter((row) => row.enabled).length,
+      },
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "保存失败",
+    });
+  }
+});
+
+router.post("/closing-notes/config/reset", (_req, res) => {
+  const result = resetClosingNoteConfig();
+  audit({
+    action: "closing_note.config_reset",
+    target_type: "app_meta",
+    target_id: "closing_note_config",
+    summary: "恢复购后关怀语默认模板",
+  });
+  res.json(result);
 });
 
 router.get("/members", (req, res) => {
@@ -1036,6 +1391,20 @@ router.post("/plaza/seed-demo", (_req, res) => {
   }
 });
 
+router.post("/care-loop/settle-care-saver", (_req, res) => {
+  try {
+    const result = settleCareSaverMonthly();
+    audit({
+      action: "care_loop.settle_care_saver",
+      summary: `结算顾家达人榜 ${result.period_key}`,
+      detail: result,
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "结算失败" });
+  }
+});
+
 router.get("/complaints/pending-count", (_req, res) => {
   res.json({ count: countPendingComplaints() });
 });
@@ -1190,11 +1559,17 @@ router.get("/price-insights", (req, res) => {
 });
 
 router.get("/agent-team/agents", (_req, res) => {
-  res.json({ agents: ADMIN_AGENT_TEAM });
+  const llm = getAdminAgentLlmStatus();
+  res.json({
+    agents: ADMIN_AGENT_TEAM,
+    llm_configured: llm.configured,
+    llm_provider_label: llm.provider_label,
+  });
 });
 
-router.get("/agent-team/briefing", (_req, res) => {
-  res.json(getAdminAgentBriefing());
+router.get("/agent-team/briefing", async (_req, res) => {
+  const reply = await getAdminAgentBriefingAsync();
+  res.json(reply);
 });
 
 router.get("/agent-team/context", (req, res) => {
@@ -1203,7 +1578,7 @@ router.get("/agent-team/context", (req, res) => {
   res.json(getAdminPageContext(entry_page));
 });
 
-router.post("/agent-team/chat", (req, res) => {
+router.post("/agent-team/chat", async (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
   if (!message) {
     res.status(400).json({ error: "message 必填" });
@@ -1230,7 +1605,7 @@ router.post("/agent-team/chat", (req, res) => {
         }))
     : undefined;
 
-  const reply = generateAdminAgentReply({ message, entry_page, history });
+  const reply = await generateAdminAgentReply({ message, entry_page, history });
   audit({
     action: "agent_team.chat",
     target_type: "agent",
@@ -1242,6 +1617,7 @@ router.post("/agent-team/chat", (req, res) => {
       message,
       reply_preview: reply.content.slice(0, 200),
       history_turns: history?.length ?? 0,
+      llm_used: reply.llm_used ?? false,
     },
   });
   res.json(reply);
@@ -1297,6 +1673,156 @@ router.post("/assistant/sessions/:sessionId/reply", (req, res) => {
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : "回复失败",
+    });
+  }
+});
+
+router.get("/elder-mode/config", (_req, res) => {
+  const config = getElderModeConfig();
+  res.json(config);
+});
+
+router.put("/elder-mode/config", (req, res) => {
+  const body = req.body ?? {};
+  const patch: {
+    store_phone?: string;
+    excluded_categories?: string[];
+    anomaly_amount_yuan?: number;
+  } = {};
+
+  if (typeof body.store_phone === "string") {
+    const phone = body.store_phone.trim();
+    if (!phone) {
+      res.status(400).json({ error: "store_phone 不能为空" });
+      return;
+    }
+    patch.store_phone = phone;
+  }
+
+  if (body.excluded_categories !== undefined) {
+    if (
+      !Array.isArray(body.excluded_categories) ||
+      !body.excluded_categories.every((item: unknown) => typeof item === "string")
+    ) {
+      res.status(400).json({ error: "excluded_categories 必须是字符串数组" });
+      return;
+    }
+    patch.excluded_categories = body.excluded_categories.map((item: string) =>
+      item.trim()
+    ).filter(Boolean);
+  }
+
+  if (body.anomaly_amount_yuan !== undefined) {
+    const amount = Number(body.anomaly_amount_yuan);
+    if (!Number.isFinite(amount) || amount < 0) {
+      res.status(400).json({ error: "anomaly_amount_yuan 须为非负数字" });
+      return;
+    }
+    patch.anomaly_amount_yuan = amount;
+  }
+
+  const config = upsertElderModeConfig(patch);
+  audit({
+    action: "elder_mode.config_update",
+    target_type: "app_meta",
+    target_id: "elder_mode_config",
+    summary: "更新长辈模式配置",
+    detail: patch,
+  });
+  res.json(config);
+});
+
+router.get("/elder-mode/pins", (_req, res) => {
+  const pins = listElderFrequentPins().map((pin) => {
+    const product = getProductById(pin.product_id);
+    return {
+      ...pin,
+      product_name: product?.product_name ?? pin.product_id,
+      category: product?.category ?? null,
+      unit_price: product?.price ?? null,
+    };
+  });
+  res.json({ store_id: ELDER_PILOT_STORE_ID, pins });
+});
+
+router.put("/elder-mode/pins", (req, res) => {
+  const body = req.body ?? {};
+  if (
+    !Array.isArray(body.product_ids) ||
+    !body.product_ids.every((item: unknown) => typeof item === "string")
+  ) {
+    res.status(400).json({ error: "product_ids 必须是字符串数组" });
+    return;
+  }
+
+  const productIds = (body.product_ids as string[])
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+  for (const productId of productIds) {
+    if (!getProductById(productId)) {
+      res.status(400).json({ error: `商品 ${productId} 不存在` });
+      return;
+    }
+  }
+
+  const pins = replaceElderFrequentPins(ELDER_PILOT_STORE_ID, productIds).map(
+    (pin) => {
+      const product = getProductById(pin.product_id);
+      return {
+        ...pin,
+        product_name: product?.product_name ?? pin.product_id,
+        category: product?.category ?? null,
+        unit_price: product?.price ?? null,
+      };
+    }
+  );
+
+  audit({
+    action: "elder_mode.pins_update",
+    target_type: "app_meta",
+    target_id: "elder_frequent_pins",
+    summary: `更新店长推荐常买 ${productIds.length} 项`,
+    detail: { product_ids: productIds },
+  });
+
+  res.json({ store_id: ELDER_PILOT_STORE_ID, pins });
+});
+
+router.get("/elder-mode/assist-requests", (_req, res) => {
+  res.json({ requests: listPendingElderAssistRequests() });
+});
+
+router.post("/elder-mode/assist-requests/:requestId/ack", (req, res) => {
+  try {
+    const request = acknowledgeElderAssistRequest(req.params.requestId);
+    audit({
+      action: "elder_mode.assist_ack",
+      target_type: "elder_assist_request",
+      target_id: request.request_id,
+      summary: `确认接待长辈协助 · ${request.display_name}`,
+    });
+    res.json({ request });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "操作失败",
+    });
+  }
+});
+
+router.post("/elder-mode/assist-requests/:requestId/resolve", (req, res) => {
+  try {
+    const request = resolveElderAssistRequest(req.params.requestId);
+    audit({
+      action: "elder_mode.assist_resolve",
+      target_type: "elder_assist_request",
+      target_id: request.request_id,
+      summary: `完成长辈协助 · ${request.display_name}`,
+    });
+    res.json({ request });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "操作失败",
     });
   }
 });

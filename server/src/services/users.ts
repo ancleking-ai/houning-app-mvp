@@ -28,6 +28,9 @@ export interface User {
   pos_member_points: number | null;
   pos_pilot_store_id: string | null;
   pos_synced_at: string | null;
+  delivery_contact_name: string | null;
+  delivery_contact_phone: string | null;
+  delivery_address: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +56,9 @@ type UserRow = {
   pos_member_points: number | null;
   pos_pilot_store_id: string | null;
   pos_synced_at: string | null;
+  delivery_contact_name: string | null;
+  delivery_contact_phone: string | null;
+  delivery_address: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -62,7 +68,9 @@ const USER_SELECT = `
   list_push_enabled, price_alert_enabled, auth_provider, wechat_openid, wechat_unionid,
   wechat_nickname, wechat_avatar_url, phone,
   pos_member_id, pos_member_card_no, pos_member_tier, pos_member_points,
-  pos_pilot_store_id, pos_synced_at, created_at, updated_at
+  pos_pilot_store_id, pos_synced_at,
+  delivery_contact_name, delivery_contact_phone, delivery_address,
+  created_at, updated_at
 `;
 
 function nowIso(): string {
@@ -111,6 +119,9 @@ function mapUserRow(row: UserRow): User {
     pos_member_points: row.pos_member_points,
     pos_pilot_store_id: row.pos_pilot_store_id,
     pos_synced_at: row.pos_synced_at,
+    delivery_contact_name: row.delivery_contact_name,
+    delivery_contact_phone: row.delivery_contact_phone,
+    delivery_address: row.delivery_address,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -162,6 +173,9 @@ export function createUser(familySize = 2, options: CreateUserOptions = {}): Use
     pos_member_points: null,
     pos_pilot_store_id: null,
     pos_synced_at: null,
+    delivery_contact_name: null,
+    delivery_contact_phone: null,
+    delivery_address: null,
     created_at: nowIso(),
     updated_at: nowIso(),
   };
@@ -408,6 +422,40 @@ export function updateUserPriceAlertEnabled(
   return { ...existing, price_alert_enabled: enabled, updated_at };
 }
 
+export function updateUserDeliveryProfile(
+  userId: string,
+  input: {
+    delivery_contact_name: string;
+    delivery_contact_phone: string;
+    delivery_address: string;
+  }
+): User | null {
+  const existing = getUserById(userId);
+  if (!existing) {
+    return null;
+  }
+
+  const updated_at = nowIso();
+  getDb()
+    .prepare(
+      `UPDATE users
+       SET delivery_contact_name = @delivery_contact_name,
+           delivery_contact_phone = @delivery_contact_phone,
+           delivery_address = @delivery_address,
+           updated_at = @updated_at
+       WHERE user_id = @user_id`
+    )
+    .run({
+      user_id: userId,
+      delivery_contact_name: input.delivery_contact_name.trim(),
+      delivery_contact_phone: input.delivery_contact_phone.replace(/\D/g, ""),
+      delivery_address: input.delivery_address.trim(),
+      updated_at,
+    });
+
+  return getUserById(userId);
+}
+
 export function patchUser(
   userId: string,
   patch: {
@@ -416,6 +464,9 @@ export function patchUser(
     health_preferences?: string[];
     list_push_enabled?: boolean;
     price_alert_enabled?: boolean;
+    delivery_contact_name?: string;
+    delivery_contact_phone?: string;
+    delivery_address?: string;
   }
 ): User | null {
   let user = getUserById(userId);
@@ -437,6 +488,17 @@ export function patchUser(
   }
   if (patch.price_alert_enabled !== undefined) {
     user = updateUserPriceAlertEnabled(userId, patch.price_alert_enabled);
+  }
+  if (
+    patch.delivery_contact_name !== undefined &&
+    patch.delivery_contact_phone !== undefined &&
+    patch.delivery_address !== undefined
+  ) {
+    user = updateUserDeliveryProfile(userId, {
+      delivery_contact_name: patch.delivery_contact_name,
+      delivery_contact_phone: patch.delivery_contact_phone,
+      delivery_address: patch.delivery_address,
+    });
   }
 
   return user;

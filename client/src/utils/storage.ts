@@ -95,6 +95,10 @@ export interface LastPurchaseContext {
   product_names: string[];
   recipe_count: number;
   recommendation_context?: string | null;
+  source_ref?: string | null;
+  source_type?: "delivery_order" | "pos_purchase" | null;
+  care_savings?: import("../types/api.js").CareSavingsCreditResult | null;
+  houning_closing_note?: import("../types/api.js").HouningClosingNote | null;
 }
 
 const LAST_PURCHASE_KEY = "last_purchase_context";

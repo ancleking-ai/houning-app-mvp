@@ -11,7 +11,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import AssistantLoginGate from "../components/assistant/AssistantLoginGate";
-import { buildAssistantEntryContext } from "../utils/assistantEntryContext";
+import { buildAssistantEntryContext, withElderAssistantContext } from "../utils/assistantEntryContext";
 import { ASSISTANT_OPEN_EVENT } from "../utils/assistantBridge";
 import { trackEvent } from "../utils/analytics";
 import type { AssistantQuickReply, ChatMessage, ChatSession } from "../types/api";
@@ -30,6 +30,7 @@ interface AssistantContextValue {
   isElderMode: boolean;
   tabBarVisible: boolean;
   openAssistant: (extraContext?: Record<string, unknown>) => void;
+  openAssistantWithPrompt: (text: string, extraContext?: Record<string, unknown>) => void;
   openSession: (sessionId: string) => Promise<void>;
   closeAssistant: () => void;
   toggleFullscreen: () => void;
@@ -67,12 +68,13 @@ export function AssistantProvider({
   const [error, setError] = useState<string | null>(null);
 
   const pendingContextRef = useRef<Record<string, unknown> | undefined>();
+  const pendingPromptRef = useRef<string | null>(null);
 
   const loadSession = useCallback(
     async (extraContext?: Record<string, unknown>) => {
       const { entry_page, entry_context } = buildAssistantEntryContext(
         location,
-        extraContext
+        withElderAssistantContext(extraContext ?? {}, isElderMode)
       );
 
       setLoading(true);
@@ -85,6 +87,31 @@ export function AssistantProvider({
         setDrawerOpen(true);
         if (isElderMode) {
           setFullscreen(true);
+        }
+
+        const seedPrompt = pendingPromptRef.current;
+        pendingPromptRef.current = null;
+        if (seedPrompt) {
+          window.setTimeout(() => {
+            void api
+              .sendAssistantMessage(result.session.session_id, {
+                content: seedPrompt,
+                content_type: "text",
+                client_message_id: crypto.randomUUID(),
+                entry_context: withElderAssistantContext({}, isElderMode),
+              })
+              .then((sendResult) => {
+                setSession(sendResult.session);
+                setMessages((prev) => [
+                  ...prev,
+                  sendResult.user_message,
+                  ...sendResult.assistant_messages,
+                ]);
+              })
+              .catch((err) => {
+                setError(err instanceof Error ? err.message : "发送失败");
+              });
+          }, 300);
         }
       } catch (err) {
         if (
@@ -124,6 +151,14 @@ export function AssistantProvider({
       void loadSession(extraContext);
     },
     [userLoading, isWechatLoggedIn, location.pathname, loadSession]
+  );
+
+  const openAssistantWithPrompt = useCallback(
+    (text: string, extraContext?: Record<string, unknown>) => {
+      pendingPromptRef.current = text.trim();
+      openAssistant(extraContext);
+    },
+    [openAssistant]
   );
 
   const openSession = useCallback(
@@ -232,7 +267,10 @@ export function AssistantProvider({
       });
 
       try {
-        const { entry_context } = buildAssistantEntryContext(location);
+        const { entry_context } = buildAssistantEntryContext(
+          location,
+          withElderAssistantContext({}, isElderMode)
+        );
         const result = await api.sendAssistantMessage(
           session.session_id,
           {
@@ -481,6 +519,7 @@ export function AssistantProvider({
       isElderMode,
       tabBarVisible,
       openAssistant,
+      openAssistantWithPrompt,
       openSession,
       closeAssistant,
       toggleFullscreen,
@@ -505,6 +544,7 @@ export function AssistantProvider({
       isElderMode,
       tabBarVisible,
       openAssistant,
+      openAssistantWithPrompt,
       openSession,
       closeAssistant,
       toggleFullscreen,

@@ -9,6 +9,7 @@ import type { CareLoopOverview, CareSavingsOverview } from "../types/api";
 import { formatPriceYuan } from "../utils/price";
 import { trackEvent } from "../utils/analytics";
 import CareJarRedeemCelebration from "../components/care/CareJarRedeemCelebration";
+import { notifyCareLoopUpdated } from "../utils/careLoopEvents";
 
 export default function CareJarPage() {
   const navigate = useNavigate();
@@ -61,6 +62,7 @@ export default function CareJarPage() {
       setRedeemedProductName(overview.active_goal.product.product_name);
       setShowRedeemCelebration(true);
       setActionMsg(null);
+      notifyCareLoopUpdated();
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : "换购失败");
     } finally {

@@ -1,5 +1,8 @@
 export type AssistantCardType =
   | "confirm_profile"
+  | "confirm_elder_profile"
+  | "confirm_delivery"
+  | "confirm_reorder"
   | "price_watch_confirm"
   | "price_alert"
   | "complaint_ticket"

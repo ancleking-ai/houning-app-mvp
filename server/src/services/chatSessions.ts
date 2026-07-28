@@ -152,6 +152,46 @@ export function getSessionHandoffStatus(sessionId: string): string {
   return row?.handoff_status ?? "none";
 }
 
+export function requestSessionHandoff(
+  sessionId: string,
+  userId: string,
+  reason?: string
+): { already_requested: boolean } {
+  const session = getSessionById(sessionId, userId);
+  if (!session) {
+    throw new Error("会话不存在");
+  }
+
+  const current = getSessionHandoffStatus(sessionId);
+  if (current === "pending" || current === "human") {
+    return { already_requested: true };
+  }
+
+  getDb()
+    .prepare(
+      `UPDATE chat_sessions
+       SET handoff_status = 'pending'
+       WHERE session_id = ? AND user_id = ?`
+    )
+    .run(sessionId, userId);
+
+  appendChatMessage({
+    session_id: sessionId,
+    user_id: userId,
+    role: "system",
+    content_type: "text",
+    content: reason?.trim() || "会员请求店长人工协助",
+    metadata: { handoff_request: true },
+  });
+
+  return { already_requested: false };
+}
+
+export function isSessionHandoffActive(sessionId: string): boolean {
+  const status = getSessionHandoffStatus(sessionId);
+  return status === "pending" || status === "human";
+}
+
 export function resumeChatSession(sessionId: string, userId: string): ChatSession {
   const session = getSessionById(sessionId, userId);
   if (!session) {

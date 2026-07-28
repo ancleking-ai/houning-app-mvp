@@ -159,7 +159,7 @@ export function seedDatabase(): void {
     );
   }
 
-  const expected = { recipes: 25, products: 60, recipe_ingredients: 104 };
+  const expected = { recipes: 25, products: 64, recipe_ingredients: 104 };
   const ok =
     counts.recipes === expected.recipes &&
     counts.products === expected.products &&

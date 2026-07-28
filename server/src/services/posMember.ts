@@ -23,6 +23,7 @@ export interface PosPurchase {
   product_ids: string[];
   product_names: string[];
   source: "mock_pos" | "live_pos";
+  receipt_no?: string | null;
 }
 
 export interface PosBindResult {
@@ -256,7 +257,7 @@ export function listPosPurchases(userId: string, limit = 10): PosPurchase[] {
   const rows = getDb()
     .prepare(
       `SELECT purchase_id, user_id, pos_member_id, store_id, purchased_at,
-              total_amount, product_ids, product_names, source
+              total_amount, product_ids, product_names, source, receipt_no
        FROM pos_purchases
        WHERE user_id = ?
        ORDER BY datetime(purchased_at) DESC
@@ -272,6 +273,7 @@ export function listPosPurchases(userId: string, limit = 10): PosPurchase[] {
     product_ids: string;
     product_names: string;
     source: string;
+    receipt_no: string | null;
   }[];
 
   return rows.map((row) => ({
@@ -279,6 +281,7 @@ export function listPosPurchases(userId: string, limit = 10): PosPurchase[] {
     product_ids: JSON.parse(row.product_ids) as string[],
     product_names: JSON.parse(row.product_names) as string[],
     source: row.source as PosPurchase["source"],
+    receipt_no: row.receipt_no,
   }));
 }
 

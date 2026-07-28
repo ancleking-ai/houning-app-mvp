@@ -92,6 +92,8 @@ export interface AdminAgentChatReply {
   intent: AdminAgentIntent;
   quick_actions: AdminAgentQuickAction[];
   suggested_prompts: string[];
+  llm_used?: boolean;
+  llm_provider_label?: string | null;
 }
 
 export interface AdminAgentChatInput {
@@ -210,6 +212,16 @@ const ADMIN_PAGE_CONTEXT: Record<string, AdminPageContext> = {
     defaultIntent: "ops.dashboard",
     suggested_prompts: ["价格监控概况", "近7日转化", "今日待办"],
   },
+  "/admin/care-savings": {
+    label: "心意罐",
+    defaultIntent: "member.overview",
+    suggested_prompts: ["心意罐活动情况", "会员档案", "今日待办"],
+  },
+  "/admin/closing-notes": {
+    label: "关怀语",
+    defaultIntent: "ops.dashboard",
+    suggested_prompts: ["关怀语润色是否开启", "近7日订单量", "今日待办"],
+  },
 };
 
 function resolveAdminPageContext(entryPage?: string): AdminPageContext | null {
@@ -292,7 +304,70 @@ function reply(
 }
 
 export function getAdminAgentBriefing(): AdminAgentChatReply {
-  return buildCoordinatorBriefing();
+  return buildBaselineAdminAgentReply({ message: "今日待办" });
+}
+
+function buildBaselineAdminAgentReply(input: AdminAgentChatInput): AdminAgentChatReply {
+  const intent = classifyAdminAgentIntent(input.message, input.entry_page);
+
+  let result: AdminAgentChatReply;
+  switch (intent) {
+    case "coordinator.briefing":
+      result = buildCoordinatorBriefing();
+      break;
+    case "ops.dashboard":
+      result = buildOpsReply();
+      break;
+    case "complaint.pending":
+      result = buildComplaintReply();
+      break;
+    case "catalog.health":
+      result = buildCatalogReply();
+      break;
+    case "member.overview":
+      result = buildMemberReply();
+      break;
+    case "plaza.stats":
+      result = buildPlazaReply();
+      break;
+    case "general.greeting":
+      result = buildGreetingReply();
+      break;
+    default:
+      result = buildFallbackReply(input.entry_page);
+  }
+
+  return applyPageSuggestedPrompts(result, input.entry_page);
+}
+
+export async function generateAdminAgentReply(
+  input: AdminAgentChatInput
+): Promise<AdminAgentChatReply> {
+  const baseline = buildBaselineAdminAgentReply(input);
+  const { enhanceAdminAgentReplyWithLlm, getAdminAgentLlmStatus } = await import(
+    "./adminAgentLlm.js"
+  );
+  const llmStatus = getAdminAgentLlmStatus();
+
+  if (!llmStatus.configured) {
+    return baseline;
+  }
+
+  const enhanced = await enhanceAdminAgentReplyWithLlm({ chat: input, baseline });
+  if (enhanced) {
+    return {
+      ...baseline,
+      content: enhanced,
+      llm_used: true,
+      llm_provider_label: llmStatus.provider_label,
+    };
+  }
+
+  return {
+    ...baseline,
+    llm_used: false,
+    llm_provider_label: llmStatus.provider_label,
+  };
 }
 
 export function getAdminPageSuggestedPrompts(entryPage?: string): string[] {
@@ -309,6 +384,10 @@ export function getAdminPageContext(entryPage?: string): {
     label: ctx?.label ?? null,
     suggested_prompts: getAdminPageSuggestedPrompts(entryPage),
   };
+}
+
+export async function getAdminAgentBriefingAsync(): Promise<AdminAgentChatReply> {
+  return generateAdminAgentReply({ message: "今日待办" });
 }
 
 function buildCoordinatorBriefing(): AdminAgentChatReply {
@@ -575,37 +654,4 @@ function applyPageSuggestedPrompts(
     5
   );
   return { ...base, suggested_prompts: merged };
-}
-
-export function generateAdminAgentReply(input: AdminAgentChatInput): AdminAgentChatReply {
-  const intent = classifyAdminAgentIntent(input.message, input.entry_page);
-
-  let result: AdminAgentChatReply;
-  switch (intent) {
-    case "coordinator.briefing":
-      result = buildCoordinatorBriefing();
-      break;
-    case "ops.dashboard":
-      result = buildOpsReply();
-      break;
-    case "complaint.pending":
-      result = buildComplaintReply();
-      break;
-    case "catalog.health":
-      result = buildCatalogReply();
-      break;
-    case "member.overview":
-      result = buildMemberReply();
-      break;
-    case "plaza.stats":
-      result = buildPlazaReply();
-      break;
-    case "general.greeting":
-      result = buildGreetingReply();
-      break;
-    default:
-      result = buildFallbackReply(input.entry_page);
-  }
-
-  return applyPageSuggestedPrompts(result, input.entry_page);
 }

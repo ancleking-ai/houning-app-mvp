@@ -2,29 +2,22 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Link, useNavigate } from "react-router-dom";
 
-import { api } from "../api/client";
-
 import { LoadingState } from "../components/AsyncState";
 
 import MpNavBar, { MpButton, MpCellGroup, MpFooterBar, MpPage } from "../components/mp";
 
 import PostPurchaseFlowHint from "../components/postPurchase/PostPurchaseFlowHint";
 import PostPurchaseStepBar from "../components/postPurchase/PostPurchaseStepBar";
-import PurchaseSuccessOverlay from "../components/postPurchase/PurchaseSuccessOverlay";
 
 import ProductPrice from "../components/ProductPrice";
 
 import { useSelectedProducts } from "../hooks/useSelectedProducts";
+import { useUser } from "../context/UserContext";
+import ElderCartPage from "./elder/ElderCartPage";
 
-import {
+import type { DeliveryOrder, Product } from "../types/api";
 
-  setLastPurchaseContext,
-
-  setLastSuggestions,
-
-} from "../utils/storage";
-
-import type { Product } from "../types/api";
+import { api } from "../api/client";
 
 import { trackEvent } from "../utils/analytics";
 
@@ -35,14 +28,19 @@ import { calcSpendPromotion, formatSpendPromoHint } from "../utils/promotions";
 
 
 export default function CartPage() {
+  const { isElderMode } = useUser();
+  if (isElderMode) {
+    return <ElderCartPage />;
+  }
+  return <FamilyCartPage />;
+}
 
+function FamilyCartPage() {
   const navigate = useNavigate();
 
   const {
 
     selectedProducts,
-
-    completePurchase,
 
     clearProducts,
 
@@ -52,19 +50,17 @@ export default function CartPage() {
 
     purchaseCompletedAt,
 
+    lastOrder,
+
   } = useSelectedProducts();
 
   const [products, setProducts] = useState<Product[]>([]);
 
   const [loading, setLoading] = useState(true);
 
-  const [submitting, setSubmitting] = useState(false);
-
   const [error, setError] = useState<string | null>(null);
-  const [successOverlay, setSuccessOverlay] = useState<{
-    productCount: number;
-    recipeCount: number;
-  } | null>(null);
+
+  const [minOrder, setMinOrder] = useState(29);
 
 
 
@@ -74,9 +70,17 @@ export default function CartPage() {
 
     try {
 
-      const catalog = await api.getProductCatalog();
+      const [catalog, config] = await Promise.all([
+
+        api.getProductCatalog(),
+
+        api.getDeliveryConfig(),
+
+      ]);
 
       setProducts(catalog.groups.flatMap((group) => group.products));
+
+      setMinOrder(config.min_order);
 
     } catch (err) {
 
@@ -116,99 +120,37 @@ export default function CartPage() {
 
 
 
-  const handleComplete = async () => {
-
-    if (selectedProducts.length === 0) {
-
-      return;
-
-    }
-
-    setSubmitting(true);
-
-    setError(null);
-
-    try {
-
-      const result = await completePurchase();
-
-      const selectedItems = products.filter((product) =>
-
-        result.purchased_product_ids.includes(product.product_id)
-
-      );
-
-      trackEvent("purchase_completed", {
-
-        product_ids: result.purchased_product_ids,
-
-        recipe_count_returned: result.recipes.length,
-
-      });
-
-      setLastSuggestions(result.recipes);
-
-      setLastPurchaseContext({
-
-        completed_at: result.purchase_completed_at,
-
-        product_ids: result.purchased_product_ids,
-
-        product_names: selectedItems.map((item) => item.product_name),
-
-        recipe_count: result.recipes.length,
-
-        recommendation_context: result.recommendation_context ?? null,
-
-      });
-
-      setSuccessOverlay({
-        productCount: selectedItems.length,
-        recipeCount: result.recipes.length,
-      });
-
-      window.setTimeout(() => {
-        navigate("/recommendations", {
-
-          state: {
-
-            justCompleted: true,
-
-            promptShare: true,
-
-            recipeId: result.recipes[0]?.recipe_id ?? null,
-
-          },
-
-        });
-        setSuccessOverlay(null);
-      }, 1200);
-
-    } catch (err) {
-
-      setError(err instanceof Error ? err.message : "完成采购失败");
-
-    } finally {
-
-      setSubmitting(false);
-
-    }
-
-  };
-
-
-
   if (!syncReady || loading) {
 
     return (
 
       <MpPage>
 
-        <MpNavBar title="购物车" />
+        <MpNavBar title="配送篮" />
 
-        <LoadingState text="加载购物车..." />
+        <LoadingState text="加载配送篮..." />
 
       </MpPage>
+
+    );
+
+  }
+
+
+
+  if (purchaseCompletedAt && selectedProducts.length === 0) {
+
+    return (
+
+      <PostPurchaseCartView
+
+        lastOrder={lastOrder}
+
+        onReset={() => void resetPurchase().then(() => navigate("/"))}
+
+        onRecommendations={() => navigate("/recommendations")}
+
+      />
 
     );
 
@@ -222,13 +164,13 @@ export default function CartPage() {
 
       <MpPage>
 
-        <MpNavBar title="购物车" />
+        <MpNavBar title="配送篮" />
 
         <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-6 text-center">
 
-          <p className="text-wx text-wx-text">购物车还是空的</p>
+          <p className="text-wx text-wx-text">配送篮还是空的</p>
 
-          <p className="text-wx-sm text-wx-secondary">请先在首页或分类页挑选商品</p>
+          <p className="text-wx-sm text-wx-secondary">线上选购，送货到家后再推荐拿手菜</p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
 
@@ -268,100 +210,17 @@ export default function CartPage() {
 
   const promoHint = formatSpendPromoHint(promo);
 
-
-
-  if (purchaseCompletedAt) {
-
-    return (
-
-      <MpPage footerBar>
-
-        <MpNavBar title="购物车" subtitle="第 2 步 · 拿手菜已就绪" />
-
-        <div className="mx-3 mt-2">
-          <PostPurchaseStepBar active="recipes" />
-        </div>
-        <PostPurchaseFlowHint step="recipes" />
-
-        <div className="pdd-post-success mx-3 mt-3">
-          <p className="text-wx-sm text-wx-secondary">
-            您已采购 {selectedItems.length} 样商品。下一步：选一道拿手菜看做法，再生成清单。
-          </p>
-        </div>
-
-        <MpCellGroup>
-
-          {selectedItems.map((product) => (
-
-            <div key={product.product_id} className="mp-cell items-start py-3 opacity-80">
-
-              <div className="min-w-0 flex-1">
-
-                <div className="mp-cell-label">{product.product_name}</div>
-
-                <div className="mt-1">
-
-                  <ProductPrice product={product} align="left" />
-
-                </div>
-
-              </div>
-
-            </div>
-
-          ))}
-
-        </MpCellGroup>
-
-        <MpFooterBar>
-
-          <MpButton block onClick={() => navigate("/recommendations")}>
-            查看拿手菜推荐 →
-          </MpButton>
-
-          <MpButton
-
-            variant="default"
-
-            block
-
-            onClick={() => void resetPurchase().then(() => navigate("/"))}
-
-          >
-
-            开始新一轮采购
-
-          </MpButton>
-
-        </MpFooterBar>
-
-      </MpPage>
-
-    );
-
-  }
+  const belowMin = total < minOrder;
 
 
 
   return (
 
-    <>
-
-      <PurchaseSuccessOverlay
-
-        visible={Boolean(successOverlay)}
-
-        productCount={successOverlay?.productCount ?? 0}
-
-        recipeCount={successOverlay?.recipeCount ?? 0}
-
-      />
-
-      <MpPage footerBar="double">
+    <MpPage footerBar="double">
 
       <MpNavBar
 
-        title="购物车"
+        title="配送篮"
 
         subtitle={
 
@@ -369,7 +228,7 @@ export default function CartPage() {
 
             ? `共 ${selectedItems.length} 件 · 实付 ${formatPriceYuan(promo.payable)}`
 
-            : `共 ${selectedItems.length} 件 · 参考合计 ${formatPriceYuan(total)}`
+            : `共 ${selectedItems.length} 件 · 合计 ${formatPriceYuan(total)}`
 
         }
 
@@ -380,6 +239,7 @@ export default function CartPage() {
       <div className="mx-3 mt-2 rounded-xl bg-white px-4 py-3 shadow-sm">
 
         <PostPurchaseStepBar active="purchase" />
+
         <PostPurchaseFlowHint step="purchase" className="mt-3" />
 
       </div>
@@ -436,7 +296,7 @@ export default function CartPage() {
 
         <div className="mt-2 flex items-center justify-between border-t border-wx-border pt-2 text-wx">
 
-          <span className="font-medium text-wx-text">实付参考</span>
+          <span className="font-medium text-wx-text">预估实付</span>
 
           <span className="font-semibold text-wx-red">{formatPriceYuan(promo.payable)}</span>
 
@@ -444,7 +304,13 @@ export default function CartPage() {
 
         {promoHint && <p className="mt-2 text-wx-xs text-wx-orange">{promoHint}</p>}
 
-        <p className="mt-1 text-wx-xs text-wx-secondary">按单件标价估算，实际以收银为准</p>
+        {belowMin && (
+
+          <p className="mt-2 text-wx-xs text-wx-red">未满起送价 ¥{minOrder}，请继续选购</p>
+
+        )}
+
+        <p className="mt-1 text-wx-xs text-wx-secondary">送货到家 · 支付成功后推荐拿手菜</p>
 
       </div>
 
@@ -460,15 +326,15 @@ export default function CartPage() {
 
       <MpFooterBar>
 
-        <MpButton block disabled={submitting} onClick={() => void handleComplete()}>
+        <MpButton block disabled={belowMin} onClick={() => navigate("/checkout")}>
 
-          {submitting ? "正在匹配菜谱…" : "完成采购 · 看拿手菜"}
+          {belowMin ? `还差 ¥${(minOrder - total).toFixed(2)} 起送` : "去结算 · 送货到家"}
 
         </MpButton>
 
         <button type="button" onClick={() => clearProducts()} className="mp-btn-default mp-btn-block">
 
-          清空购物车
+          清空配送篮
 
         </button>
 
@@ -476,9 +342,106 @@ export default function CartPage() {
 
     </MpPage>
 
-    </>
-
   );
 
 }
 
+
+
+function PostPurchaseCartView({
+
+  lastOrder,
+
+  onReset,
+
+  onRecommendations,
+
+}: {
+
+  lastOrder: DeliveryOrder | null;
+
+  onReset: () => void;
+
+  onRecommendations: () => void;
+
+}) {
+
+  const items = lastOrder?.line_items ?? [];
+
+
+
+  return (
+
+    <MpPage footerBar>
+
+      <MpNavBar title="配送篮" subtitle="订单已支付 · 拿手菜已就绪" />
+
+      <div className="mx-3 mt-2">
+
+        <PostPurchaseStepBar active="recipes" />
+
+      </div>
+
+      <PostPurchaseFlowHint step="recipes" />
+
+
+
+      <div className="pdd-post-success mx-3 mt-3">
+
+        <p className="text-wx-sm text-wx-secondary">
+
+          {lastOrder
+
+            ? `订单已支付 · 预计 ${lastOrder.delivery_slot_label} 送达`
+
+            : "订单已支付，可根据所购商品查看拿手菜推荐"}
+
+        </p>
+
+      </div>
+
+
+
+      <MpCellGroup>
+
+        {items.map((product) => (
+
+          <div key={product.product_id} className="mp-cell items-start py-3 opacity-80">
+
+            <div className="min-w-0 flex-1">
+
+              <div className="mp-cell-label">{product.product_name}</div>
+
+              <div className="mt-1 text-wx-sm text-wx-red">¥{product.price.toFixed(2)}</div>
+
+            </div>
+
+          </div>
+
+        ))}
+
+      </MpCellGroup>
+
+
+
+      <MpFooterBar>
+
+        <MpButton block onClick={onRecommendations}>
+
+          查看拿手菜推荐 →
+
+        </MpButton>
+
+        <MpButton variant="default" block onClick={onReset}>
+
+          开始新一轮选购
+
+        </MpButton>
+
+      </MpFooterBar>
+
+    </MpPage>
+
+  );
+
+}

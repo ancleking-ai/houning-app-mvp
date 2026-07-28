@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { ErrorState, LoadingState } from "../components/AsyncState";
 import ClosingSpecialBanner from "../components/home/ClosingSpecialBanner";
@@ -23,6 +23,8 @@ import { formatSaleUpdatedAtLabel, setCachedSaleUpdatedAtLabel } from "../utils/
 import { trackEvent } from "../utils/analytics";
 import { formatPromoBannerText } from "../utils/promotions";
 import { getLastSuggestions } from "../utils/storage";
+import { useCareLoopOverview } from "../hooks/useCareLoopOverview";
+import ElderHomePage from "./elder/ElderHomePage";
 
 function flattenGroups(groups: ProductGroup[]) {
   return groups.flatMap((group) => group.products);
@@ -30,7 +32,12 @@ function flattenGroups(groups: ProductGroup[]) {
 
 export default function HomePage() {
   const [searchParams] = useSearchParams();
-  const { user } = useUser();
+  const location = useLocation();
+  const { user, isElderMode } = useUser();
+  const { overview: careLoopOverview, loaded: careLoopLoaded } = useCareLoopOverview(
+    user?.user_id,
+    location.key
+  );
   const { selectedProducts, toggleProduct, purchaseCompletedAt } = useSelectedProducts();
   const [groups, setGroups] = useState<ProductGroup[]>([]);
   const [inventory, setInventory] = useState<InventoryStatus | null>(null);
@@ -168,6 +175,10 @@ export default function HomePage() {
     }
   }, [isSearching]);
 
+  if (isElderMode) {
+    return <ElderHomePage />;
+  }
+
   return (
     <MpPage>
       <div className="pdd-home pb-safe-nav-action">
@@ -189,8 +200,14 @@ export default function HomePage() {
           <>
             {!isSearching && (
               <>
-                <HomeCareLoopBannerSection />
-                <HomeQuickIcons hasPostPurchase={Boolean(purchaseCompletedAt)} />
+                <HomeCareLoopBannerSection
+                  overview={careLoopOverview}
+                  loaded={careLoopLoaded}
+                />
+                <HomeQuickIcons
+                  hasPostPurchase={Boolean(purchaseCompletedAt)}
+                  careLoopOverview={careLoopOverview}
+                />
                 <FamilyProfileNudgeBanner variant="home" />
                 <HomePromoStrip banner={promoBanner} />
                 <ClosingSpecialBanner status={closingSpecials} />

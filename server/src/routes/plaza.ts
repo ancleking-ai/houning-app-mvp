@@ -16,6 +16,7 @@ import {
 } from "../services/plazaPosts.js";
 import {
   getLeaderboardMeta,
+  getActiveBadgeLabel,
   listLeaderboard,
   listUserBadges,
   type BadgeType,
@@ -264,7 +265,18 @@ router.get("/users/:userId/badges", (req, res) => {
     res.status(404).json({ error: `用户 ${req.params.userId} 不存在` });
     return;
   }
-  res.json({ badges: listUserBadges(req.params.userId) });
+  const rawScope = typeof req.query.scope === "string" ? req.query.scope : "all";
+  const scope =
+    rawScope === "care" || rawScope === "plaza" || rawScope === "all" ? rawScope : "all";
+  res.json({ badges: listUserBadges(req.params.userId, scope) });
+});
+
+router.get("/users/:userId/active-badge", (req, res) => {
+  if (!getUserById(req.params.userId)) {
+    res.status(404).json({ error: `用户 ${req.params.userId} 不存在` });
+    return;
+  }
+  res.json({ label: getActiveBadgeLabel(req.params.userId) });
 });
 
 router.get("/users/:userId/coupons", (req, res) => {

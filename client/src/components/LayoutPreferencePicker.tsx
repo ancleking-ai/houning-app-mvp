@@ -11,13 +11,13 @@ export interface LayoutNavItem {
 const FAMILY_NAV: LayoutNavItem[] = [
   { to: "/", label: "首页", icon: "home" },
   { to: "/categories", label: "分类", icon: "category" },
-  { to: "/cart", label: "购物车", icon: "cart" },
+  { to: "/cart", label: "配送篮", icon: "cart" },
   { to: "/settings", label: "我的", icon: "settings" },
 ];
 
 const ELDER_NAV: LayoutNavItem[] = [
   { to: "/", label: "首页", icon: "home" },
-  { to: "/shopping-list", label: "清单", icon: "cart" },
+  { to: "/cart", label: "清单", icon: "cart" },
   { to: "/settings", label: "我的", icon: "settings" },
 ];
 

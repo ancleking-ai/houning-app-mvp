@@ -6,7 +6,7 @@ interface PostPurchaseStepBarProps {
 }
 
 const STEPS: { id: PostPurchaseStep; label: string }[] = [
-  { id: "purchase", label: "已结算" },
+  { id: "purchase", label: "已下单" },
   { id: "recipes", label: "拿手菜" },
   { id: "detail", label: "看做法" },
   { id: "list", label: "清单" },

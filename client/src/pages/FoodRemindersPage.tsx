@@ -11,6 +11,7 @@ const KIND_LABELS: Record<FoodReminderKind, string> = {
   consume_by: "预计吃完",
   use_by: "最佳食用期",
   near_expiry: "临期提醒",
+  replenish: "补货提醒",
 };
 
 const KIND_ORDER: FoodReminderKind[] = [
@@ -18,6 +19,7 @@ const KIND_ORDER: FoodReminderKind[] = [
   "storage_tip",
   "near_expiry",
   "consume_by",
+  "replenish",
   "use_by",
 ];
 

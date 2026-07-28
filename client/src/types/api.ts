@@ -897,6 +897,76 @@ export interface Product {
   group_buy_sold_count?: number;
 }
 
+export type FrequentProductSource = "history" | "store_recommended" | "pinned";
+
+export interface FrequentProduct {
+  product_id: string;
+  product_name: string;
+  unit_price: number;
+  image_url: string | null;
+  purchase_count: number;
+  is_pinned: boolean;
+  source: FrequentProductSource;
+}
+
+export type FrequentProductsSummary = "history" | "store_recommended" | "mixed";
+
+export interface FrequentProductsResponse {
+  products: FrequentProduct[];
+  source_summary: FrequentProductsSummary;
+}
+
+export interface ElderModeConfigResponse {
+  store_id: string;
+  store_name: string;
+  store_phone: string;
+  payment_safety_hint: string;
+  excluded_categories: string[];
+  anomaly_amount_yuan: number;
+  updated_at: string;
+}
+
+export type ElderAssistSource = "help_dock" | "checkout" | "assistant" | "phone";
+export type ElderAssistStatus = "pending" | "acknowledged" | "resolved" | "cancelled";
+
+export interface ElderAssistRequest {
+  request_id: string;
+  store_id: string;
+  user_id: string;
+  display_name: string;
+  phone: string | null;
+  source: ElderAssistSource;
+  note: string | null;
+  status: ElderAssistStatus;
+  created_at: string;
+  updated_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+}
+
+export interface ElderOrderAnomalyResult {
+  is_anomaly: boolean;
+  reasons: string[];
+  threshold: number;
+  suggest_notify_family: boolean;
+}
+
+export interface CaregiverPurchasePolicy {
+  elder_user_id: string;
+  caregiver_user_id: string;
+  blocked_categories: string[];
+  blocked_product_ids: string[];
+  notify_on_ai_order: boolean;
+  updated_at: string;
+}
+
+export interface ElderFamilyPolicyMember {
+  user_id: string;
+  display_name: string;
+  role: string;
+  policy: CaregiverPurchasePolicy | null;
+}
+
 export type GroupBuyStatus = "open" | "success" | "expired" | "cancelled";
 
 export interface GroupBuyParticipant {
@@ -1010,7 +1080,8 @@ export type FoodReminderKind =
   | "storage_tip"
   | "consume_by"
   | "use_by"
-  | "near_expiry";
+  | "near_expiry"
+  | "replenish";
 
 export type FoodReminderStatus = "pending" | "sent" | "cancelled";
 

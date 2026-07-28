@@ -15,6 +15,8 @@ import {
   toolPriceGet,
   toolPriceListWatches,
   toolPriceSearch,
+  toolReorderProduct,
+  toolAddProductToCart,
   toolSnackAdvice,
 } from "./assistantTools.js";
 
@@ -31,6 +33,8 @@ export type AssistantToolName =
   | "confirm_profile"
   | "confirm_elder_profile"
   | "confirm_delivery"
+  | "confirm_reorder"
+  | "reorder_product"
   | "family_profile_get"
   | "meal_suggest"
   | "snack_advice"
@@ -55,6 +59,8 @@ export const ASSISTANT_TOOL_REGISTRY: AssistantToolDefinition[] = [
   { name: "confirm_profile", description: "更新家庭档案", agent: "onboarding" },
   { name: "confirm_elder_profile", description: "保存老年会员资料", agent: "onboarding" },
   { name: "confirm_delivery", description: "保存配送地址", agent: "onboarding" },
+  { name: "reorder_product", description: "按历史/关键词匹配常买商品", agent: "general" },
+  { name: "confirm_reorder", description: "确认将商品加入清单", agent: "general" },
   { name: "family_profile_get", description: "读取家庭成员健康档案", agent: "onboarding" },
   { name: "meal_suggest", description: "按家庭档案推荐菜谱", agent: "kitchen" },
   { name: "snack_advice", description: "零食/饮食建议", agent: "kitchen" },
@@ -124,6 +130,16 @@ export function executeAssistantTool(
         user_id: String(args.user_id),
         delivery: args.delivery as Parameters<typeof toolConfirmDelivery>[0]["delivery"],
       });
+    case "reorder_product":
+      return toolReorderProduct({
+        user_id: String(args.user_id),
+        query: String(args.query ?? ""),
+      });
+    case "confirm_reorder":
+      return toolAddProductToCart({
+        user_id: String(args.user_id),
+        product_id: String(args.product_id),
+      });
     case "family_profile_get":
       return toolFamilyProfileGet(String(args.user_id));
     case "meal_suggest":
@@ -161,6 +177,9 @@ export type AssistantIntent =
   | "onboarding.elder_profile"
   | "onboarding.delivery"
   | "onboarding.family_profile"
+  | "shop.reorder"
+  | "shop.photo_identify"
+  | "shop.scene_suggest"
   | "kitchen.snack"
   | "kitchen.meal"
   | "plaza.publish"
@@ -219,6 +238,19 @@ export function classifyAssistantIntent(text: string): AssistantIntent {
   }
   if (/送货地址|收货地址|配送地址|送到哪|我住在|收货信息|送到家/.test(text)) {
     return "onboarding.delivery";
+  }
+  if (/拍的|拍一下|空瓶|包装|识别|这是什么/.test(text)) {
+    return "shop.photo_identify";
+  }
+  if (/孙子|孙女|孩子要来|客人来|爱吃的|买点他|家里来人/.test(text)) {
+    return "shop.scene_suggest";
+  }
+  if (
+    /买上次|再买|再来|常买|加入清单|加一个|我要买|帮我买|买点|买一|来一袋|来一箱/.test(
+      text
+    )
+  ) {
+    return "shop.reorder";
   }
   if (/你好|您好|hi|hello/.test(lower)) {
     return "general.greeting";

@@ -7,6 +7,7 @@ import {
   buildConfirmProfileCard,
   buildConfirmElderProfileCard,
   buildConfirmDeliveryCard,
+  buildConfirmReorderCard,
   buildPriceWatchConfirmCard,
   cardMessage,
   getUserProfileSnapshot,
@@ -17,6 +18,7 @@ import {
   toolPriceCancelWatch,
   toolPriceListWatches,
   toolPriceSearch,
+  toolReorderProduct,
   toolSnackAdvice,
 } from "./assistantTools.js";
 import { buildComplaintConfirmCard } from "./assistantActions.js";
@@ -27,12 +29,179 @@ import {
   parseDeliveryFromText,
   parseElderProfileFromText,
 } from "./elderAssistantParsing.js";
+import { listFrequentProductsForUser } from "./frequentProducts.js";
 import type { WatchType } from "./priceWatches.js";
 
 type Reply = Omit<ChatMessage, "message_id" | "session_id" | "user_id" | "created_at">;
 
 function isElderContext(entry_context?: Record<string, unknown>): boolean {
   return entry_context?.elder_mode === true || entry_context?.layout_preference === "elder";
+}
+
+function buildElderReorderReplies(userId: string, text: string): Reply[] {
+  const { keyword, candidates } = toolReorderProduct({ user_id: userId, query: text });
+
+  if (candidates.length === 0) {
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content:
+          "暂时没找到对应商品。您可以说出商品名，比如「大米」「鸡蛋」，或点呼叫店员帮忙。这只是建议，不买也可以。",
+        metadata: { intent: "shop.reorder" },
+        client_message_id: null,
+      },
+    ];
+  }
+
+  if (candidates.length === 1) {
+    const item = candidates[0];
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content: keyword
+          ? `找到了「${item.product_name}」。是这个吗？请点确认加入清单。这只是建议，不买也可以。`
+          : `给您找到常买的「${item.product_name}」。要加入清单吗？这只是建议，不买也可以。`,
+        metadata: { intent: "shop.reorder" },
+        client_message_id: null,
+      },
+      cardMessage(
+        buildConfirmReorderCard({
+          product_id: item.product_id,
+          product_name: item.product_name,
+          unit_price: item.unit_price,
+          purchase_count: item.purchase_count,
+          match_reason: item.match_reason,
+        })
+      ),
+    ];
+  }
+
+  const replies: Reply[] = [
+    {
+      role: "assistant",
+      content_type: "text",
+      content: keyword
+        ? `关于「${keyword}」，找到 ${candidates.length} 个可能的商品。请点选一个确认（这只是建议，不买也可以）：`
+        : `找到 ${candidates.length} 个常买商品，请点选要加入的（这只是建议，不买也可以）：`,
+      metadata: { intent: "shop.reorder" },
+      client_message_id: null,
+    },
+  ];
+
+  for (const item of candidates) {
+    replies.push(
+      cardMessage(
+        buildConfirmReorderCard({
+          product_id: item.product_id,
+          product_name: item.product_name,
+          unit_price: item.unit_price,
+          purchase_count: item.purchase_count,
+          match_reason: item.match_reason,
+        })
+      )
+    );
+  }
+
+  return replies;
+}
+
+function buildElderPhotoIdentifyReplies(userId: string): Reply[] {
+  const frequent = listFrequentProductsForUser(userId).products.slice(0, 3);
+  if (frequent.length === 0) {
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content:
+          "照片已收到。暂时看不清包装上的字，请对着商品名再拍一张，或直接说出商品名。这只是建议，不买也可以。",
+        metadata: { intent: "shop.photo_identify" },
+        client_message_id: null,
+      },
+    ];
+  }
+
+  const replies: Reply[] = [
+    {
+      role: "assistant",
+      content_type: "text",
+      content:
+        "照片已收到。试点环境还不能精确识别包装，先根据您常买的猜了几样——请点选是哪一个。看不清也可以再说商品名。这只是建议，不买也可以。",
+      metadata: { intent: "shop.photo_identify" },
+      client_message_id: null,
+    },
+  ];
+
+  for (const item of frequent) {
+    replies.push(
+      cardMessage(
+        buildConfirmReorderCard({
+          product_id: item.product_id,
+          product_name: item.product_name,
+          unit_price: item.unit_price,
+          purchase_count: item.purchase_count,
+          match_reason: "frequent",
+        })
+      )
+    );
+  }
+
+  return replies;
+}
+
+/** 一句话场景：孙子要来 / 买点爱吃的 → 最多 3 个具体 SKU */
+function buildElderSceneSuggestReplies(userId: string, text: string): Reply[] {
+  const wantsKids = /孙子|孙女|孩子|小朋友|宝宝/.test(text);
+  const catalog = wantsKids
+    ? ["P063", "P064", "P018"].map((id) => getProductById(id)).filter(Boolean)
+    : listFrequentProductsForUser(userId)
+        .products.slice(0, 3)
+        .map((item) => getProductById(item.product_id))
+        .filter(Boolean);
+
+  const products = catalog.slice(0, 3) as NonNullable<ReturnType<typeof getProductById>>[];
+
+  if (products.length === 0) {
+    return [
+      {
+        role: "assistant",
+        content_type: "text",
+        content:
+          "暂时没有合适推荐。您可以说具体商品名，或找店员帮忙。这只是建议，不买也可以。",
+        metadata: { intent: "shop.scene_suggest", disclaimer: true },
+        client_message_id: null,
+      },
+    ];
+  }
+
+  const names = products.map((p) => p.product_name).join("、");
+  const replies: Reply[] = [
+    {
+      role: "assistant",
+      content_type: "text",
+      content: wantsKids
+        ? `家里有小朋友来，可以考虑这几样：${names}。下面点「是，加入清单」即可，不买也完全没关系。`
+        : `结合您平时买的，建议这几样：${names}。这只是建议，不买也可以。`,
+      metadata: { intent: "shop.scene_suggest", disclaimer: true },
+      client_message_id: null,
+    },
+  ];
+
+  for (const product of products) {
+    replies.push(
+      cardMessage(
+        buildConfirmReorderCard({
+          product_id: product.product_id,
+          product_name: product.product_name,
+          unit_price: product.price,
+          match_reason: "catalog",
+        })
+      )
+    );
+  }
+
+  return replies;
 }
 
 function familyProfileQuickReplies(profileComplete: boolean): AssistantQuickReply[] {
@@ -168,6 +337,9 @@ export function generateMockAssistantReply(input: {
   const genericImagePrompt = text === "用户发送了一张图片";
 
   if (input.inputMode === "image" && input.hasImage && genericImagePrompt) {
+    if (isElderContext(input.entry_context)) {
+      return buildElderPhotoIdentifyReplies(input.userId);
+    }
     return [
       {
         role: "assistant",
@@ -296,6 +468,27 @@ export function generateMockAssistantReply(input: {
     ];
   }
 
+  if (
+    intent === "shop.reorder" ||
+    (elderMode &&
+      /买上次|再买|再来|常买|加入清单|我要买|帮我买|买点|买一|来一袋|来一箱|加一个/.test(
+        text
+      ))
+  ) {
+    return buildElderReorderReplies(input.userId, text);
+  }
+
+  if (intent === "shop.photo_identify" || (elderMode && /拍的|空瓶|包装|识别/.test(text))) {
+    return buildElderPhotoIdentifyReplies(input.userId);
+  }
+
+  if (
+    intent === "shop.scene_suggest" ||
+    (elderMode && /孙子|孙女|孩子要来|客人来|爱吃的|家里来人/.test(text))
+  ) {
+    return buildElderSceneSuggestReplies(input.userId, text);
+  }
+
   if (/你好|您好|hi|hello/.test(lower)) {
     if (elderMode) {
       return [
@@ -311,9 +504,10 @@ export function generateMockAssistantReply(input: {
           role: "assistant",
           content_type: "quick_replies",
           content: serializeQuickReplies([
-            { id: "elder-p1", label: "帮我登记资料", action: "send_text", value: "帮我登记资料" },
-            { id: "elder-p2", label: "送货地址", action: "send_text", value: "我要设置送货地址" },
-            { id: "elder-p3", label: "找店长", action: "send_text", value: "找店长" },
+            { id: "elder-p1", label: "买上次的", action: "send_text", value: "买上次买的" },
+            { id: "elder-p2", label: "帮我登记资料", action: "send_text", value: "帮我登记资料" },
+            { id: "elder-p3", label: "送货地址", action: "send_text", value: "我要设置送货地址" },
+            { id: "elder-p4", label: "找店长", action: "send_text", value: "找店长" },
           ]),
           metadata: {},
           client_message_id: null,

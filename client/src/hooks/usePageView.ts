@@ -5,7 +5,10 @@ import { trackPageView } from "../utils/analytics";
 const PAGE_LABELS: Record<string, string> = {
   "/": "首页",
   "/categories": "商品分类",
-  "/cart": "购物车",
+  "/cart": "配送篮",
+  "/checkout": "确认订单",
+  "/store-plan": "到店清单",
+  "/cash-checkin": "签到领现金",
   "/recipes": "选菜谱",
   "/recommendations": "购后推荐",
   "/shopping-list": "做菜清单",

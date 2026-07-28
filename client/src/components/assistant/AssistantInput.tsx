@@ -11,7 +11,7 @@ import {
   AssistantSendIcon,
 } from "./AssistantChatIcons";
 
-const QUICK_PROMPTS_ELDER = ["你好", "今晚吃什么", "找店长"];
+const QUICK_PROMPTS_ELDER = ["买上次的", "帮我登记资料", "送货地址", "找店长"];
 const QUICK_PROMPTS_FAMILY = ["你好", "鸡蛋降价通知我", "商品坏了怎么办"];
 
 interface AssistantInputProps {
